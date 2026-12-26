@@ -102,6 +102,21 @@ M.docs = {
   run = function(self)
     local docs = self.plugin.dir .. "/doc"
     if Util.file_exists(docs) then
+      -- Some plugins ship their own index. Preserve it instead of creating
+      -- a dirty checkout and guessing who edited it at the next update.
+      local tags = vim.uv.fs_lstat(docs .. "/tags")
+      if tags and tags.type ~= "file" then
+        return
+      end
+      if tags and not self.plugin._.is_local then
+        local files, code = require("lazy.manage.process").exec({ "git", "ls-files", "--", "doc/tags" }, {
+          cwd = self.plugin.dir,
+        })
+        assert(code == 0, "Cannot inspect help index for " .. self.plugin.name)
+        if files[1] == "doc/tags" then
+          return
+        end
+      end
       self:log(vim.api.nvim_cmd({ cmd = "helptags", args = { docs } }, { output = true }))
     end
   end,

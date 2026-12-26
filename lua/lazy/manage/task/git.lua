@@ -261,28 +261,19 @@ M.status = {
   ---@async
   run = function(self)
     self:spawn("git", {
-      args = { "ls-files", "-d", "-m" },
+      -- Check both the index and worktree. Git checks untracked collisions
+      -- against the actual target during checkout.
+      args = { "--no-optional-locks", "status", "--porcelain", "--untracked-files=no" },
       cwd = self.plugin.dir,
       on_exit = function(ok, output)
         if ok then
-          local lines = vim.split(output, "\n")
-          ---@type string[]
-          lines = vim.tbl_filter(function(line)
-            -- Fix doc/tags being marked as modified
-            if line:gsub("[\\/]", "/") == "doc/tags" then
-              local Process = require("lazy.manage.process")
-              Process.exec({ "git", "checkout", "--", "doc/tags" }, { cwd = self.plugin.dir })
-              return false
-            end
-            return line ~= ""
-          end, lines)
+          local lines = vim.split(output, "\n", { trimempty = true })
           if #lines > 0 then
             local msg = { "You have local changes in `" .. self.plugin.dir .. "`:" }
             for _, line in ipairs(lines) do
               msg[#msg + 1] = "  * " .. line
             end
-            msg[#msg + 1] = "Please remove them to update."
-            msg[#msg + 1] = "You can also press `x` to remove the plugin and then `I` to install it again."
+            msg[#msg + 1] = "Preserve these changes outside the plugin root before retrying."
             self:error(msg)
           end
         end
@@ -376,6 +367,9 @@ M.checkout = {
       table.remove(args, 3)
     end
 
+    -- The default checkout silently overwrites ignored files introduced
+    -- as tracked paths by the incoming revision.
+    table.insert(args, "--no-overwrite-ignore")
     if lock then
       table.insert(args, lock.commit)
     elseif target.tag then

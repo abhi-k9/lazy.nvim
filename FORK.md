@@ -68,6 +68,7 @@ of an upstream replacement.
 | 4fe6387 | Downstream inspection API | inspection_spec must resolve inherited options and inspect cached values without unintended evaluation. Retain until equivalent public APIs exist. |
 | 788725b | Partial clones and destructive origin repair, related #2191 | install_spec must preserve unexpected origins and avoid publishing a failed checkout. |
 | 12a34d4 | #2187, open #2188 and #2189 | Keep this fork's identity until switching back. Verify explicit origin, main and an isolated Git editor index. |
+| a992f05 | Related #2191, upstream resets tracked doc/tags and permits ignored collisions | edits_spec must keep a shipped index, local help edits, staged changes and ignored files across a conflicting checkout. |
 
 ## Recovery and limitations
 
@@ -85,6 +86,12 @@ origin replacement takes place. Move obsolete .cloning markers or private
 .cloning-* directories aside only after checking their contents. A failed
 build can leave a valid checkout without binaries. Fix its prerequisite
 and rerun `:Lazy build NAME`. Restart after changing Lazy itself.
+
+For #2016, keep an explicit self spec and user overrides. Inferring
+ownership from arbitrary remotes can change the manager unexpectedly.
+On a dirty plugin, inspect both git diff and git diff --cached. Preserve
+ignored files if Git reports an incoming path conflict. When a plugin
+ships a tracked doc/tags, use its index and review any changes manually.
 
 Stale reports linked from #2157 remain review candidates. #2150 concerns
 very deep spec chains, #1981 and #2111 concern module paths, #2136 concerns
