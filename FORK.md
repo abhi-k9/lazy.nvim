@@ -10,14 +10,36 @@ The native test target is Neovim 0.13 with a Linux nightly check.
 
 ## Contributing
 
-Target this repository's main. Use separate commits, reproduce failures
-with local repositories and credit upstream work. From the repository root
-run `bash scripts/test-deps.sh` once and `nvim -l tests/ci.lua` for the
-suite. Append a spec filename for a single group. Use an isolated HOME and
-XDG profile. Expect a nonzero case count and zero failures. CI also checks
-that a deliberately failing case exits unsuccessfully. Test dependencies
-live in .tests/deps and are pinned. The runner uses upstream's MiniTest
-reporter without installing plugins or invoking an update.
+Target this repository's main. Reproduce the problem in a disposable
+profile before changing code. Keep fixes in separate commits, use local
+Git repositories for tests and credit upstream contributors.
+
+### Run a test
+
+From the repository root, use Neovim 0.13, Git and Bash (Git Bash on
+Windows). Fetch the three pinned test dependencies into `.tests/deps`
+with the first command. The remaining commands work offline.
+
+```sh
+bash scripts/test-deps.sh
+nvim -l tests/ci.lua tests/core/runtime_paths_spec.lua
+nvim -l tests/ci.lua
+```
+
+[The runner](tests/ci.lua) uses the upstream MiniTest reporter. Look for a
+nonzero case count and zero failures. CI also runs a deliberately failing
+test to verify the exit status. Use an isolated HOME and XDG profile so
+children cannot read personal settings. Recheck formatting with
+`stylua --check lua tests bootstrap.lua`.
+
+### Follow a plugin from setup to reload
+
+| Question | Start here | Regression test |
+| --- | --- | --- |
+| Where does the initial runtime path come from? | [Config.setup](lua/lazy/core/config.lua) builds it from the profile, manager, runtime and bundled parser library. | [Bundled parsers](tests/core/init_spec.lua) |
+| When does the plugin directory become searchable? | [Loader.add_to_rtp](lua/lazy/core/loader.lua) inserts it before loading dependencies. Startup sources the plugin scripts and then the overrides under `after/`. | [Literal paths and reloads](tests/core/runtime_paths_spec.lua) |
+| Which options apply? | [The public inspection functions](lua/lazy/init.lua) read the current spec. Use [the peek option](doc/lazy-fork.txt) for a passive check. | [Inspection](tests/core/inspection_spec.lua) |
+| What happens if a task fails? | [The runner](lua/lazy/manage/runner.lua) tracks task errors. [Lock handling](lua/lazy/manage/lock.lua) protects the previous file. | [Task failures](tests/manage/failure_spec.lua) |
 
 ## Monthly review and release
 
@@ -69,18 +91,23 @@ of an upstream replacement.
 | 788725b, b2b5b97 | Partial clones and destructive origin repair, related #2191 | install_spec must preserve unexpected origins and avoid publishing a failed checkout. After repair only the resolved task error should clear. |
 | 12a34d4 | #2187, open #2188 and #2189 | Keep this fork's identity until switching back. Verify explicit origin, main and an isolated Git editor index. |
 | a992f05 | Related #2191, upstream resets tracked doc/tags and permits ignored collisions | edits_spec must keep a shipped index, local help edits, staged changes and ignored files across a conflicting checkout. |
-| 3806042, 570e3a9 | Literal runtime directories, script names and help output | runtime_paths_spec must load the intended module and scripts after reload, keep the bundled parser, index the correct README and leave a matching sibling's tags alone. |
+| 3806042, 570e3a9, fde976b | Literal runtime directories, script names and help output | runtime_paths_spec must load the intended module and scripts after reload, preserve globs and future directories, keep the bundled parser, index the correct README and leave a matching sibling's tags alone. |
 
 ## Recovery and limitations
 
 ### How a runtime path reaches Neovim
 
-Keep the directory on a spec literal. The loader encodes it only when
-writing the comma-separated runtimepath option. Neovim returns decoded
-directories when Lazy asks for the complete list. Every insertion must
-therefore encode the previous entries again. File operations and Git
-still use the original names. The standalone bootstrap runs before the
-module loader, so keep its encoding in sync with `lazy.core.util.rtp_entry`.
+1. Keep the directory on a spec literal for Git and filesystem calls.
+   [The standalone bootstrap](bootstrap.lua) needs its own encoder because
+   it runs before any Lazy modules are on the path. The child editor in
+   [the runtime fixture](tests/fixtures/runtime_paths.lua) tests both forms.
+2. Use [`rtp_entry`](lua/lazy/core/util.lua) when inserting a new directory.
+   To edit the current option, `rtp_entries` preserves comma escapes, glob
+   patterns and directories that have yet to be created. Rebuilding it from
+   search results would lose those entries.
+3. Use `nvim_get_runtime_file("", true)` when walking actual directories.
+   Neovim caches the matches. Create a new parser destination before setup
+   if it must work immediately, even before the next runtime path change.
 
 Neovim 0.13 can expand a path again in `:runtime`, named runtime searches,
 `:source` and `:helptags`. Use a plain directory or a stable link to the
@@ -116,7 +143,6 @@ Stale reports linked from #2157 remain review candidates. #2150 concerns
 very deep spec chains, #1981 and #2111 concern module paths, #2136 concerns
 escape-key aliases and #2121 concerns FileType replay. No general change
 to event or key ownership is justified by these reports alone. #2153 is
-separate from bundled parsers. Create custom parser directories before
-setup when needed. For #2191, preserve dirty trees and use the recovery
+separate from bundled parsers. For #2191, preserve dirty trees and use the recovery
 procedure above. Avoid automatic resets. Defer broad Git backend replacement,
 retry policies and unrelated UI changes until measurements justify them.
