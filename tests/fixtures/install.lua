@@ -63,7 +63,6 @@ local failed = lazy.build({ plugins = { "missing" }, wait = true, show = false }
 assert(failed:has_errors())
 assert(require("lazy.manage.checker").has_errors())
 assert(not plugin._.tasks[#plugin._.tasks]:output():find("continued after failure"))
-io.write("verified")
 
 -- A mismatched origin used to delete the checkout before testing its replacement.
 local saved = plugin.dir .. "/personal"
@@ -72,6 +71,19 @@ git("-C", plugin.dir, "remote", "set-url", "origin", root .. "/other")
 local mismatch = lazy.update({ plugins = { "missing" }, wait = true, show = false })
 assert(mismatch:has_errors())
 assert(vim.fn.readfile(saved)[1] == "mine" and head(plugin.dir) == new)
+
+-- A corrected origin usually skips the check. That must not keep an old
+-- rejection alive in the plugin, checker or offline inventory.
+assert(lazy.plugin_state("missing").has_errors)
+git("-C", plugin.dir, "remote", "set-url", "origin", remote .. ".git")
+local retry = lazy.update({ plugins = { "missing" }, wait = true, show = false })
+assert(not retry:has_errors())
+assert(lazy.plugin_state("missing").has_errors, "failed build must still be visible")
+plugin = require("lazy.core.config").plugins.missing
+plugin.build = function() end
+assert(not lazy.build({ plugins = { "missing" }, wait = true, show = false }):has_errors())
+assert(not lazy.plugin_state("missing").has_errors, "stale origin error after repair")
+assert(not require("lazy.manage.checker").has_errors())
 
 local test = { name = "broken", url = remote, dir = dir .. "/broken", _ = {} }
 local Task = require("lazy.manage.task")
@@ -94,3 +106,4 @@ vim.fn.mkdir(test.dir, "p")
 vim.fn.writefile({ "preserve" }, test.dir .. "/original")
 attempt()
 assert(vim.fn.readfile(test.dir .. "/original")[1] == "preserve")
+io.write("verified")

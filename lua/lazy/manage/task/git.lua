@@ -240,13 +240,23 @@ M.origin = {
     if not plugin._.installed or plugin._.is_local then
       return true
     end
-    local origin = Git.get_origin(plugin.dir)
-    return origin == plugin.url
+    -- Rerun a rejected check after repair. Task.new then replaces that
+    -- failure without discarding unrelated errors (e.g. a failed build).
+    for _, task in ipairs(plugin._.tasks or {}) do
+      if task.name == "origin" and task:has_errors() then
+        return false
+      end
+    end
+    return Git.get_origin(plugin.dir) == plugin.url
   end,
   run = function(self)
+    local origin = Git.get_origin(self.plugin.dir)
+    if origin == self.plugin.url then
+      return
+    end
     self:error({
       "Unexpected Git origin in " .. self.plugin.dir,
-      "  current: " .. (Git.get_origin(self.plugin.dir) or "(missing)"),
+      "  current: " .. (origin or "(missing)"),
       "  expected: " .. self.plugin.url,
       "Preserve local changes and review the remote, or move this checkout aside and reinstall.",
     })
