@@ -1,5 +1,6 @@
 local Config = require("lazy.core.config")
 local Meta = require("lazy.core.meta")
+local Ownership = require("lazy.core.ownership")
 local Pkg = require("lazy.pkg")
 local Util = require("lazy.core.util")
 
@@ -11,6 +12,7 @@ M.loading = false
 ---@field meta LazyMeta
 ---@field plugins table<string, LazyPlugin>
 ---@field disabled table<string, LazyPlugin>
+---@field local_dirs table<string, true>
 ---@field ignore_installed table<string, true>
 ---@field modules string[]
 ---@field notifs {msg:string, level:number, file?:string}[]
@@ -28,6 +30,7 @@ function Spec.new(spec, opts)
   self.disabled = {}
   self.modules = {}
   self.notifs = {}
+  self.local_dirs = {}
   self.ignore_installed = {}
   self.optional = opts and opts.optional
   if not (opts and opts.pkg == false) then
@@ -212,27 +215,35 @@ function Spec:import(spec)
 end
 
 function M.update_state()
-  ---@type string[]
-  local cloning = {}
-
-  ---@type table<string,FileType>
-  local installed = {}
-  Util.ls(Config.options.root, function(_, name, type)
-    -- A staged clone may belong to another Neovim. Never offer it to clean.
-    if name:match("%.cloning%-%w%w%w%w%w%w$") then
-      return
-    end
-    if type == "directory" and name ~= "readme" then
-      installed[name] = type
-    elseif type == "file" and name:sub(-8) == ".cloning" then
-      name = name:sub(1, -9)
-      cloning[#cloning + 1] = name
+  local root = Config.options.root
+  local installed, links, reserved, guards = {}, {}, {}, {}
+  Util.ls(root, function(_, name, type)
+    local key = Ownership.key(name)
+    if type == "link" then
+      links[key] = true
+    elseif type == "directory" and Ownership.candidate(name) then
+      installed[key] = name
+    elseif vim.startswith(key, ".lazy-local-") then
+      guards[key:sub(1, -7)] = true
+    elseif type == "file" and key:sub(-8) == ".cloning" then
+      reserved[key:sub(1, -9)] = true
     end
   end)
 
-  for _, failed in ipairs(cloning) do
-    installed[failed] = nil
+  for key in pairs(reserved) do
+    installed[key] = nil
   end
+  for name in pairs(Config.spec.ignore_installed) do
+    reserved[Ownership.key(name)] = true
+  end
+  for name, plugin in pairs(Config.plugins) do
+    -- Includes the manager when loaded from a different checkout, and
+    -- existing links in ordinary managed slots.
+    if not plugin.virtual and (plugin.dir ~= root .. "/" .. name or links[Ownership.key(name)]) then
+      Config.spec.local_dirs[plugin.dir] = true
+    end
+  end
+  local protected = Ownership.protected(root)
 
   for _, plugin in pairs(Config.plugins) do
     plugin._ = plugin._ or {}
@@ -245,36 +256,33 @@ function M.update_state()
         or plugin.cmd
       plugin.lazy = lazy and true or false
     end
+    local key = Ownership.key(plugin.name)
+    plugin._.is_local = plugin.virtual or Config.spec.local_dirs[plugin.dir] or protected(key)
     if plugin.virtual then
-      plugin._.is_local = true
-      plugin._.installed = true -- local plugins are managed by the user
-    elseif plugin.dir:find(Config.options.root .. "/", 1, true) == 1 then
-      plugin._.installed = installed[plugin.name] ~= nil
-      installed[plugin.name] = nil
-    else
-      plugin._.is_local = true
+      plugin._.installed = true
+    elseif plugin._.is_local then
       plugin._.installed = vim.fn.isdirectory(plugin.dir) == 1
+    else
+      plugin._.installed = installed[key] ~= nil
+      reserved[key] = true
     end
   end
 
-  for name in pairs(Config.spec.ignore_installed) do
-    installed[name] = nil
-  end
-
   M.update_rocks_state()
-
   Config.to_clean = {}
-  for pack, dir_type in pairs(installed) do
-    table.insert(Config.to_clean, {
-      name = pack,
-      dir = Config.options.root .. "/" .. pack,
-      _ = {
-        kind = "clean",
-        installed = true,
-        is_symlink = dir_type == "link",
-        is_local = dir_type == "link",
-      },
-    })
+  for key, name in pairs(installed) do
+    if protected(key) then
+      Ownership.reserve(root, name)
+    elseif not reserved[key] and not (next(guards) and guards[Ownership.prefix(key)]) then
+      local plan = require("lazy.manage.task.fs").plan(name)
+      if plan.plugin then
+        table.insert(Config.to_clean, {
+          name = name,
+          dir = root .. "/" .. name,
+          _ = { kind = "clean", installed = true, cleanup = plan },
+        })
+      end
+    end
   end
 end
 
@@ -282,8 +290,12 @@ function M.update_rocks_state()
   local root = Config.options.rocks.root
   ---@type table<string,string>
   local installed = {}
+  local protected = Ownership.protected(root)
   Util.ls(root, function(_, name, type)
     if type == "directory" then
+      if protected(name) then
+        Ownership.reserve(root, name)
+      end
       installed[name] = name
     end
   end)

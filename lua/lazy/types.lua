@@ -6,7 +6,7 @@
 ---@field cloned? boolean
 ---@field cond? boolean
 ---@field dep? boolean True if this plugin is only in the spec as a dependency
----@field dir? string Explicit dir or dev set for this plugin
+---@field cleanup? table Directory identities reserved for a pending clean
 ---@field dirty? boolean
 ---@field build? boolean
 ---@field frags? number[]

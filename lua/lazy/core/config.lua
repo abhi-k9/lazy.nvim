@@ -306,9 +306,11 @@ function M.setup(opts)
   table.insert(M.options.install.colorscheme, "habamax")
 
   -- root
-  M.options.root = Util.norm(M.options.root)
+  M.cwd = vim.uv.cwd()
+  M.options.root = Util.abspath(M.options.root)
+  M.options.rocks.root = Util.abspath(M.options.rocks.root)
   if type(M.options.dev.path) == "string" then
-    M.options.dev.path = Util.norm(M.options.dev.path)
+    M.options.dev.path = Util.abspath(M.options.dev.path)
   end
   M.options.lockfile = Util.norm(M.options.lockfile)
   M.options.readme.root = Util.norm(M.options.readme.root)
