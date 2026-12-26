@@ -8,3 +8,11 @@ describe("init", function()
     end
   end)
 end)
+
+describe("bundled parsers", function()
+  it("keeps the library next to the original runtime", function()
+    local parsers = vim.api.nvim_get_runtime_file("parser/vim.*", true)
+    assert(#parsers > 0, vim.o.runtimepath)
+    assert(vim.treesitter.language.add("vim"))
+  end)
+end)

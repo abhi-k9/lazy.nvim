@@ -101,7 +101,7 @@ describe("plugin spec dir", function()
   }
 
   for _, test in ipairs(tests) do
-    local dir = vim.fn.expand(test[1])
+    local dir = vim.fs.normalize(vim.fn.expand(test[1]))
     local input = vim.list_slice(test, 2)
     it("parses dir " .. inspect(input), function()
       local spec = Plugin.Spec.new(input)
@@ -134,7 +134,7 @@ describe("plugin dev", function()
   }
 
   for _, test in ipairs(tests) do
-    local dir = vim.fn.expand("~/projects/gitsigns.nvim")
+    local dir = vim.fs.normalize(vim.fn.expand("~/projects/gitsigns.nvim"))
     local input = test
     it("parses dir " .. inspect(input), function()
       local spec = Plugin.Spec.new(input)
