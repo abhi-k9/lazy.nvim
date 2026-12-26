@@ -100,8 +100,7 @@ function M.install_missing()
   end
 end
 
--- Startup sequence
--- 1. load any start plugins and do init
+-- Snapshot the original directories before start plugins add their own.
 function M.startup()
   Util.track({ start = "startup" })
 
@@ -139,8 +138,7 @@ function M.startup()
   Util.track({ start = "rtp plugins" })
   for _, path in ipairs(rtp) do
     if not path:find("after/?$") then
-      -- these paths don't will already have their ftdetect ran,
-      -- by sourcing filetype.lua above, so skip them
+      -- filetype.lua already ran ftdetect for the original directories.
       M.did_ftdetect[path] = path
       M.packadd(path)
     end
@@ -463,41 +461,36 @@ function M.source_runtime(...)
   end
 end
 
--- This does the same as runtime.c:add_pack_dir_to_rtp
--- * find first after
--- * find lazy pack path
--- * insert right after lazy pack path or right before first after or at the end
--- * insert after dir right before first after or append to the end
+-- Insert plugins just after Lazy, falling back to the first after/
+-- directory. Keep the plugin's after/ ahead of the user's overrides.
 ---@param plugin LazyPlugin
 function M.add_to_rtp(plugin)
-  local rtp = vim.api.nvim_get_runtime_file("", true)
+  -- Edit the option itself. Only the two new directories need escaping.
+  -- Resolving all entries here would discard future paths and freeze globs.
+  local rtp = Util.rtp_entries(vim.go.rtp)
+  local manager = Util.rtp_entry(Config.me)
   local idx_dir, idx_after
 
   for i, path in ipairs(rtp) do
     if Util.is_win then
-      path = Util.norm(path)
+      -- Normalize separators only for comparison. Preserve escaped commas.
+      path = path:gsub("\\([^,])", "/%1")
     end
-    if path == Config.me then
+    if path == manager then
       idx_dir = i + 1
-    elseif not idx_after and path:sub(-6, -1) == "/after" then
-      idx_after = i + 1 -- +1 to offset the insert of the plugin dir
+    elseif path:find("/after/?$") then
       idx_dir = idx_dir or i
+      idx_after = i + 1 -- inserting the plugin shifts the first after/ by one
       break
     end
   end
 
-  table.insert(rtp, idx_dir or (#rtp + 1), plugin.dir)
-
-  local after = plugin.dir .. "/after"
-  if vim.uv.fs_stat(after) then
-    table.insert(rtp, idx_after or (#rtp + 1), after)
+  local entry = Util.rtp_entry(plugin.dir)
+  table.insert(rtp, idx_dir or (#rtp + 1), entry)
+  if vim.uv.fs_stat(plugin.dir .. "/after") then
+    table.insert(rtp, idx_after or (#rtp + 1), entry .. "/after")
   end
 
-  -- nvim_get_runtime_file returned literal names for *all* entries.
-  -- Protect the old entries too, or the next plugin undoes our escaping.
-  for i, path in ipairs(rtp) do
-    rtp[i] = Util.rtp_entry(path)
-  end
   ---@type vim.Option
   vim.opt.rtp = rtp
 end

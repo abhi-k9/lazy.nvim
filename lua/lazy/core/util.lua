@@ -92,6 +92,20 @@ function M.rtp_entry(path)
   return (M.glob_dir(path):gsub(",", "\\,"))
 end
 
+---Split an option without decoding its entries. vim.opt.rtp:get() removes
+---comma escapes, and nvim_get_runtime_file() expands patterns and omits
+---missing directories. Neither result can be written back unchanged.
+---@param option string
+---@return string[]
+function M.rtp_entries(option)
+  -- Most plugin loads can skip Vim's regexp engine. Only an escaped comma
+  -- needs the negative lookbehind below. Keep empty entries in either case.
+  if not option:find("\\,", 1, true) then
+    return vim.split(option, ",", { plain = true })
+  end
+  return vim.fn.split(option, [[\\\@<!,]], true)
+end
+
 ---Run a command on one concrete file or directory. Disabling Ex expansion
 ---protects spaces, %, #, globs and pipes. :source and :helptags can still
 ---expand environment variables internally, after the Ex parser has finished.

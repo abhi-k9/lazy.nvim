@@ -1,4 +1,6 @@
-> **Maintained fork** · See [FORK.md](FORK.md) for testing, compatibility and upstream synchronization. The links below describe the original upstream project.
+> **Maintained fork** · [Installation and recovery](FORK.md#installation-and-recovery) · [Run a test](FORK.md#run-a-test) · [Public extensions](doc/lazy-fork.txt) · [Upstream review](FORK.md#monthly-review-and-release)
+>
+> The project links and release badges below refer to upstream.
 
 <h4 align="center">
   <a href="https://lazy.folke.io/installation">Install</a>

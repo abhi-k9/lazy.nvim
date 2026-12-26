@@ -3,10 +3,9 @@ local Helpers = require("tests.helpers")
 local Util = require("lazy.util")
 
 describe("util", function()
-  local rtp = vim.opt.rtp:get()
+  local rtp = vim.go.rtp
   before_each(function()
-    ---@type vim.Option
-    vim.opt.rtp = rtp
+    vim.go.rtp = rtp
     for k, v in pairs(package.loaded) do
       if k:find("^foobar") then
         package.loaded[k] = nil

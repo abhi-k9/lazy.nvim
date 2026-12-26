@@ -1,8 +1,6 @@
--- Lazy Bootstrapper
--- Usage:
--- ```lua
--- load(vim.fn.system("curl -s https://raw.githubusercontent.com/abhi-k9/lazy.nvim/main/bootstrap.lua"))()
--- ```
+-- Standalone installer. From a reviewed checkout set LAZY_PATH to its
+-- absolute path, then run dofile(vim.env.LAZY_PATH .. "/bootstrap.lua").
+-- Without an existing checkout this installs the fork's main branch.
 local M = {}
 
 function M.setup()
