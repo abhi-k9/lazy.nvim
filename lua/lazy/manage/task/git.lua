@@ -332,7 +332,8 @@ M.checkout = {
   end,
 
   ---@async
-  ---@param opts {lockfile?:boolean}
+  ---@param opts {lockfile?:boolean, installing?:boolean}
+  ---@param staged? LazyPlugin
   run = function(self, opts, staged)
     local plugin = staged or self.plugin
     throttle.wait()
@@ -382,6 +383,7 @@ M.checkout = {
     elseif plugin.commit then
       table.insert(args, plugin.commit)
     else
+      assert(target.commit, "Cannot resolve Git target for " .. plugin.name)
       table.insert(args, target.commit)
     end
 
