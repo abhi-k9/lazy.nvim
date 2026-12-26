@@ -78,6 +78,8 @@ M.defaults = {
   install = {
     -- install missing plugins on startup. This doesn't increase startup time.
     missing = true,
+    -- Only the automatic startup install. Explicit operations keep their own policy.
+    write_lockfile = true,
     -- try to load one of these colorschemes when starting an installation during startup
     colorscheme = { "habamax" },
   },
