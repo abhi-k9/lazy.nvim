@@ -64,6 +64,9 @@ M.build = {
       builders = type(builders) == "table" and builders or { builders }
       ---@cast builders (string|fun(LazyPlugin))[]
       for _, build in ipairs(builders) do
+        if self:has_errors() then
+          break
+        end
         if type(build) == "function" then
           build(self.plugin)
         elseif build == "rockspec" then

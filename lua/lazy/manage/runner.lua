@@ -18,6 +18,7 @@ local Task = require("lazy.manage.task")
 ---@field _pipeline PipelineStep[]
 ---@field _opts RunnerOpts
 ---@field _running? Async
+---@field _failed? boolean
 local Runner = {}
 
 ---@param opts RunnerOpts
@@ -59,8 +60,12 @@ end
 
 function Runner:start()
   ---@async
+  self._failed = false
   self._running = Async.new(function()
     self:_start()
+  end):on("error", function(err)
+    self._failed = true
+    require("lazy.util").error(tostring(err))
   end)
 end
 
@@ -96,9 +101,9 @@ function Runner:_start()
       if is_running then
         -- still running
         active = active + 1
-      -- selene:allow(empty_if)
       elseif s.task and s.task:has_errors() then
-        -- don't continue tasks if there are errors
+        self:plugin(name)._.working = false
+        self._failed = true
       elseif step and step.task == "wait" and not resume then
         -- waiting for sync
         waiting = waiting + 1
@@ -172,6 +177,10 @@ function Runner:queue(plugin, step)
   if not (task_def.skip and task_def.skip(plugin, opts)) then
     return Task.new(plugin, def[2], task_def.run, opts)
   end
+end
+
+function Runner:has_errors()
+  return self._failed == true
 end
 
 function Runner:is_running()
