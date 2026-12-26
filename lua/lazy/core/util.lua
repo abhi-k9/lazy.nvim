@@ -70,6 +70,21 @@ function M.normname(name)
   return ret
 end
 
+---Encode a literal directory for the comma-separated, glob-aware 'runtimepath'.
+---Keep paths raw for filesystem calls, module identities and comparisons.
+---@param path string
+---@return string
+function M.rtp_entry(path)
+  if not path:find("[,%[*?{$]") then
+    return path
+  end
+  if M.is_win then
+    -- A backslash before [ is a directory separator on Windows.
+    return (path:gsub("%[", "[[]"):gsub("%$", "[$]"):gsub(",", "\\,"))
+  end
+  return vim.fn.escape(path, ",[*?{$")
+end
+
 ---@return string
 function M.norm(path)
   if path:sub(1, 1) == "~" then

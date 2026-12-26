@@ -66,6 +66,13 @@ function M.setup()
     })
     assert(job > 0 and vim.fn.jobwait({ job })[1] == 0, "Failed to clone lazy.nvim: " .. table.concat(out, "\n"))
   end
+  -- This standalone entry point cannot require Lazy yet. Encode one
+  -- literal runtime directory just as lazy.core.util.rtp_entry does.
+  if vim.fn.has("win32") == 1 then
+    lazypath = lazypath:gsub("%[", "[[]"):gsub("%$", "[$]"):gsub(",", "\\,")
+  else
+    lazypath = vim.fn.escape(lazypath, ",[*?{$")
+  end
   vim.opt.rtp:prepend(lazypath)
 end
 M.setup()
