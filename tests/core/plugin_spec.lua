@@ -551,6 +551,34 @@ describe("plugin opts", function()
 end)
 
 describe("plugin spec", function()
+  it("fragments with disabled ancestor do not contribute to final spec", function()
+    local spec = Plugin.Spec.new({
+      { "foo/bar" },
+      {
+        "foo/disabled",
+        enabled = false,
+        specs = {
+          {
+            "foo/child",
+            specs = {
+              {
+                "foo/disabled",
+                opts = {},
+              },
+            },
+          },
+          {
+            "foo/bar",
+            enabled = false,
+          },
+        },
+      },
+    })
+
+    assert(spec.plugins.bar)
+    assert(spec.plugins.bar.enabled ~= false)
+  end)
+
   it("only includes fragments from enabled plugins", function()
     local tests = {
       {
@@ -613,5 +641,18 @@ describe("pkg cache reload", function()
     end
     Plugin.load()
     assert.equals(1, updates)
+  end)
+end)
+
+describe("scoped disable overrides", function()
+  it("honors a later enable and prunes optional scopes", function()
+    local spec = Plugin.Spec.new({
+      { "test/present" },
+      { "test/optional", optional = true, specs = { { "test/present", enabled = false } } },
+      { "test/owner", enabled = false, specs = { { "test/dependency" } } },
+      { "test/owner", enabled = true },
+    })
+    assert(spec.plugins.present)
+    assert(spec.plugins.dependency)
   end)
 end)
