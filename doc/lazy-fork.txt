@@ -31,4 +31,17 @@ aside, verify the JSON and restart before retrying. Do not remove a live lock.
 A concurrent external editor that ignores the lock can still race the final
 rename. Atomic replacement preserves mode bits but may change inode metadata.
 
+                                                            *lazy-fork-clean*
+:Lazy clean and :Lazy sync preserve directories declared with dir or
+selected by dev, including their containers inside the plugin root. A
+fallback clone is managed. Inspect unused managed plugins first. Cleanup
+can remove staged, modified, ignored and untracked files in those trees.
+
+Updated editors reserve local directories in a shared root with empty
+.lazy-local-* files until exit. If a guard remains or cleanup fails,
+close all editors using the root. Inspect .lazy-clean-* directories under
+both the plugin and rocks roots. Save any remaining files elsewhere before
+moving stale guards and recovery directories aside. Restart and review the
+inventory before retrying. An interrupted deletion may be partial.
+
 vim:tw=78:ts=8:noet:ft=help:norl:
