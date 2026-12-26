@@ -1,5 +1,12 @@
 # Changelog
 
+## Downstream changes after 11.17.6
+
+See [FORK.md](FORK.md) for attribution and limitations. This fork protects
+lockfile updates, stages plugin clones, surfaces command failures and
+closes process handles. New Lua APIs expose options and plugin state.
+Read `:help lazy-fork.txt` before migrating.
+
 ## [11.17.6](https://github.com/folke/lazy.nvim/compare/v11.17.5...v11.17.6) (2026-12-24)
 
 

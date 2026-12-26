@@ -43,3 +43,13 @@ describe("public inspection", function()
     assert.is_false(replacement.loaded)
   end)
 end)
+
+describe("manager identity", function()
+  it("defaults to this fork and its main branch", function()
+    local manager = Config.plugins["lazy.nvim"]
+    assert.equal("https://github.com/abhi-k9/lazy.nvim.git", manager.url)
+    assert.equal("main", manager.branch)
+    assert.equal(Config.me, manager.dir)
+    assert(Lazy.plugin_state(manager).loaded)
+  end)
+end)

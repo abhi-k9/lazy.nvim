@@ -1,7 +1,7 @@
 -- Lazy Bootstrapper
 -- Usage:
 -- ```lua
--- load(vim.fn.system("curl -s https://raw.githubusercontent.com/folke/lazy.nvim/main/bootstrap.lua"))()
+-- load(vim.fn.system("curl -s https://raw.githubusercontent.com/abhi-k9/lazy.nvim/main/bootstrap.lua"))()
 -- ```
 local M = {}
 
@@ -26,23 +26,45 @@ function M.setup()
         "DiagnosticInfo",
       },
     }, true, {})
-    local lazyrepo = "https://github.com/folke/lazy.nvim.git"
-    local ok, out = pcall(vim.fn.system, {
+    local lazyrepo = "https://github.com/abhi-k9/lazy.nvim.git"
+    -- This standalone installer can run as Git's editor, before any Lazy
+    -- module is available. jobstart supports isolated children on Nvim 0.8.
+    local env = vim.fn.environ()
+    for _, key in ipairs({
+      "GIT_DIR",
+      "GIT_WORK_TREE",
+      "GIT_INDEX_FILE",
+      "GIT_COMMON_DIR",
+      "GIT_OBJECT_DIRECTORY",
+      "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+      "GIT_PREFIX",
+      "GIT_IMPLICIT_WORK_TREE",
+      "GIT_GRAFT_FILE",
+      "GIT_SHALLOW_FILE",
+      "GIT_REPLACE_REF_BASE",
+      "GIT_QUARANTINE_PATH",
+      "GIT_NAMESPACE",
+    }) do
+      env[key] = nil
+    end
+    local out = {}
+    local job = vim.fn.jobstart({
       "git",
       "clone",
       "--filter=blob:none",
+      "--origin=origin",
+      "--branch=main",
       lazyrepo,
       lazypath,
+    }, {
+      env = env,
+      clear_env = true,
+      stderr_buffered = true,
+      on_stderr = function(_, lines)
+        out = lines
+      end,
     })
-    if not ok or vim.v.shell_error ~= 0 then
-      vim.api.nvim_echo({
-        { "Failed to clone lazy.nvim\n", "ErrorMsg" },
-        { vim.trim(out or ""), "WarningMsg" },
-        { "\nPress any key to exit...", "MoreMsg" },
-      }, true, {})
-      vim.fn.getchar()
-      os.exit(1)
-    end
+    assert(job > 0 and vim.fn.jobwait({ job })[1] == 0, "Failed to clone lazy.nvim: " .. table.concat(out, "\n"))
   end
   vim.opt.rtp:prepend(lazypath)
 end

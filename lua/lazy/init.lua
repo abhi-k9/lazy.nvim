@@ -123,14 +123,16 @@ end
 function M.bootstrap()
   local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
   if not (vim.uv or vim.loop).fs_stat(lazypath) then
-    vim.fn.system({
+    local output, code = require("lazy.manage.process").exec({
       "git",
       "clone",
       "--filter=blob:none",
-      "https://github.com/folke/lazy.nvim.git",
-      "--branch=stable", -- latest stable release
+      "--origin=origin",
+      "https://github.com/abhi-k9/lazy.nvim.git",
+      "--branch=main",
       lazypath,
     })
+    assert(code == 0, table.concat(output, "\n"))
   end
   vim.opt.rtp:prepend(lazypath)
 end
