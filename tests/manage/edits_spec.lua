@@ -1,0 +1,67 @@
+local Git = require("lazy.manage.task.git")
+local Task = require("lazy.manage.task")
+local Docs = require("lazy.manage.task.plugin").docs
+
+describe("local edits during update", function()
+  local dir, plugin
+  local function git(...)
+    local result = vim.system({ "git", "-C", dir, ... }, { text = true }):wait()
+    assert.equal(0, result.code, result.stderr)
+    return vim.trim(result.stdout)
+  end
+  local function commit()
+    git("add", "-f", ".")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "fixture")
+    return git("rev-parse", "HEAD")
+  end
+  local function run(name, step)
+    local task = Task.new(plugin, name, step.run, {})
+    task:wait()
+    return task:has_errors(), task:output()
+  end
+  before_each(function()
+    dir = vim.fn.tempname() .. " space"
+    vim.fn.mkdir(dir .. "/doc", "p")
+    git("init", "-b", "main")
+    git("config", "core.autocrlf", "false")
+    vim.fn.writefile({ "example" }, dir .. "/doc/tags")
+    vim.fn.writefile({ "*my-help*" }, dir .. "/doc/example.txt")
+    vim.fn.writefile({ "private" }, dir .. "/.gitignore")
+    commit()
+    plugin = { name = "fixture", dir = dir, branch = "main", _ = { installed = true, dirty = true } }
+  end)
+  after_each(function()
+    vim.fn.delete(dir, "rf")
+  end)
+
+  it("does not regenerate a versioned help index", function()
+    assert.is_false(run("docs", Docs))
+    assert.equal("example", vim.fn.readfile(dir .. "/doc/tags")[1])
+  end)
+
+  it("reports an edited help index without restoring over it", function()
+    vim.fn.writefile({ "personal" }, dir .. "/doc/tags")
+    local failed = run("status", Git.status)
+    assert.equal("personal", vim.fn.readfile(dir .. "/doc/tags")[1])
+    assert.is_true(failed)
+  end)
+
+  it("reports staged edits too", function()
+    vim.fn.writefile({ "local" }, dir .. "/doc/example.txt")
+    git("add", "doc/example.txt")
+    assert.is_true(run("status", Git.status))
+    assert.equal("local", git("show", ":doc/example.txt"))
+  end)
+
+  it("refuses a target that would overwrite an ignored user file", function()
+    local original = git("rev-parse", "HEAD")
+    vim.fn.writefile({ "new upstream file" }, dir .. "/private")
+    plugin.commit = commit()
+    git("checkout", "--detach", original)
+    vim.fn.writefile({ "personal" }, dir .. "/private")
+    local failed = run("checkout", Git.checkout)
+    assert.equal("personal", vim.fn.readfile(dir .. "/private")[1])
+    assert.is_true(failed)
+    assert.equal(original, git("rev-parse", "HEAD"))
+  end)
+end)
