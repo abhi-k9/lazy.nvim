@@ -609,11 +609,11 @@ end)
 
 describe("pkg cache reload", function()
   local Pkg = require("lazy.pkg")
-  local orig = { loadfile = _G.loadfile, update = Pkg.update, plugins = Config.plugins, spec = Config.spec }
+  local orig = { update = Pkg.update, plugins = Config.plugins, spec = Config.spec }
   local pkg_opts = { enabled = Config.options.pkg.enabled, cache = Config.options.pkg.cache }
 
   after_each(function()
-    _G.loadfile, Pkg.update = orig.loadfile, orig.update
+    Pkg.update = orig.update
     Config.plugins, Config.spec = orig.plugins, orig.spec
     Config.options.pkg.enabled, Config.options.pkg.cache = pkg_opts.enabled, pkg_opts.cache
     rawset(Pkg, "cache", nil)
@@ -625,22 +625,20 @@ describe("pkg cache reload", function()
     Config.options.pkg.enabled, Config.options.pkg.cache = true, cache
     rawset(Pkg, "cache", nil)
     Pkg.dirty = false
-    _G.loadfile = function(path, ...)
-      if path == cache then
-        error("EACCES: simulated")
-      end
-      return orig.loadfile(path, ...)
-    end
     local updates = 0
     Pkg.update = function(...)
       updates = updates + 1
       if updates > 1 then
         error("Pkg.update called more than once")
       end
-      return orig.update(...)
+      orig.update(...)
+      -- Corrupt only this fixture's new file. The retry must fail to load
+      -- the replacement and still return without a second regeneration.
+      assert.equals(0, vim.fn.writefile({ 'error("simulated broken cache")' }, cache))
     end
     Plugin.load()
     assert.equals(1, updates)
+    assert.is_true(Pkg.dirty)
   end)
 end)
 
