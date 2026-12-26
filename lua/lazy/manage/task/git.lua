@@ -135,7 +135,7 @@ M.clone = {
     return plugin._.installed or plugin._.is_local
   end,
   ---@async
-  run = function(self)
+  run = function(self, opts)
     throttle.wait()
     local args = {
       "clone",
@@ -164,26 +164,47 @@ M.clone = {
       vim.list_extend(args, { "-b", self.plugin.branch })
     end
 
-    table.insert(args, self.plugin.dir)
-
-    if vim.fn.isdirectory(self.plugin.dir) == 1 then
-      require("lazy.manage.task.fs").clean.run(self, {})
+    local dir = self.plugin.dir
+    if vim.uv.fs_lstat(dir) or vim.uv.fs_lstat(dir .. ".cloning") then
+      return self:error("Inspect and move the incomplete checkout and any .cloning marker aside: " .. dir)
     end
-
-    local marker = self.plugin.dir .. ".cloning"
-    Util.write_file(marker, "")
-
-    self:spawn("git", {
-      args = args,
-      on_exit = function(ok)
-        if ok then
-          self.plugin._.cloned = true
-          self.plugin._.installed = true
-          self.plugin._.dirty = true
-          vim.uv.fs_unlink(marker)
-        end
-      end,
-    })
+    -- Keep interrupted clones out of the inventory. Checkout the requested
+    -- revision in the private directory before making it visible to readers.
+    local stage = assert(vim.uv.fs_mkdtemp(dir .. ".cloning-XXXXXX"))
+    table.insert(args, stage)
+    local ok, err = pcall(function()
+      if not self:spawn("git", { args = args }) then
+        return
+      end
+      local staged = vim.tbl_extend("force", self.plugin, { dir = stage, _ = { cloned = true } })
+      setmetatable(staged, getmetatable(self.plugin))
+      M.checkout.run(self, opts, staged)
+      if self:has_errors() then
+        return
+      end
+      local info = assert(Git.info(stage))
+      assert(info.commit, "Missing commit in " .. stage)
+      if vim.uv.fs_lstat(dir) then
+        -- A concurrent publisher wins only if it installed the same checkout.
+        local winner = Git.info(dir)
+        assert(
+          winner and winner.commit == info.commit and Git.get_origin(dir) == self.plugin.url,
+          "Destination changed during installation: " .. dir
+        )
+      else
+        assert(vim.uv.fs_rename(stage, dir))
+        stage = nil
+      end
+      self.plugin._.cloned = true
+      self.plugin._.installed = true
+      self.plugin._.dirty = true
+    end)
+    if stage then
+      vim.fn.delete(stage, "rf")
+    end
+    if not ok then
+      error(err, 0)
+    end
   end,
 }
 
@@ -214,7 +235,7 @@ M.branch = {
   end,
 }
 
--- check and switch origin
+-- A URL mismatch is not permission to delete a local checkout.
 M.origin = {
   skip = function(plugin)
     if not plugin._.installed or plugin._.is_local then
@@ -223,21 +244,13 @@ M.origin = {
     local origin = Git.get_origin(plugin.dir)
     return origin == plugin.url
   end,
-  ---@async
-  ---@param opts {check?:boolean}
-  run = function(self, opts)
-    if opts.check then
-      local origin = Git.get_origin(self.plugin.dir)
-      self:error({
-        "Origin has changed:",
-        "  * old: " .. origin,
-        "  * new: " .. self.plugin.url,
-        "Please run update to fix",
-      })
-      return
-    end
-    require("lazy.manage.task.fs").clean.run(self, opts)
-    M.clone.run(self, opts)
+  run = function(self)
+    self:error({
+      "Unexpected Git origin in " .. self.plugin.dir,
+      "  current: " .. (Git.get_origin(self.plugin.dir) or "(missing)"),
+      "  expected: " .. self.plugin.url,
+      "Preserve local changes and review the remote, or move this checkout aside and reinstall.",
+    })
   end,
 }
 
@@ -314,27 +327,28 @@ M.fetch = {
 -- checkout to the target commit
 -- branches will exists at this point, so so will the commit
 M.checkout = {
-  skip = function(plugin)
-    return not plugin._.installed or plugin._.is_local
+  skip = function(plugin, opts)
+    return not plugin._.installed or plugin._.is_local or (opts.installing and plugin._.cloned)
   end,
 
   ---@async
   ---@param opts {lockfile?:boolean}
-  run = function(self, opts)
+  run = function(self, opts, staged)
+    local plugin = staged or self.plugin
     throttle.wait()
-    local info = assert(Git.info(self.plugin.dir))
-    local target = assert(Git.get_target(self.plugin))
+    local info = assert(Git.info(plugin.dir))
+    local target = assert(Git.get_target(plugin))
 
     -- if the plugin is pinned and we did not just clone it,
     -- then don't update
-    if self.plugin.pin and not self.plugin._.cloned then
+    if plugin.pin and not plugin._.cloned then
       target = info
     end
 
     local lock
     if opts.lockfile then
       -- restore to the lock if it exists
-      lock = Lock.get(self.plugin)
+      lock = Lock.get(plugin)
       if lock then
         ---@diagnostic disable-next-line: cast-local-type
         target = lock
@@ -343,8 +357,8 @@ M.checkout = {
 
     -- don't run checkout if target is already reached.
     -- unless we just cloned, since then we won't have any data yet
-    if Git.eq(info, target) and info.branch == target.branch then
-      self.plugin._.updated = {
+    if info.commit and info.commit == target.commit and info.branch == target.branch then
+      plugin._.updated = {
         from = info.commit,
         to = info.commit,
       }
@@ -357,7 +371,7 @@ M.checkout = {
       "--recurse-submodules",
     }
 
-    if self.plugin.submodules == false then
+    if plugin.submodules == false then
       table.remove(args, 3)
     end
 
@@ -365,26 +379,26 @@ M.checkout = {
       table.insert(args, lock.commit)
     elseif target.tag then
       table.insert(args, "tags/" .. target.tag)
-    elseif self.plugin.commit then
-      table.insert(args, self.plugin.commit)
+    elseif plugin.commit then
+      table.insert(args, plugin.commit)
     else
       table.insert(args, target.commit)
     end
 
     self:spawn("git", {
       args = args,
-      cwd = self.plugin.dir,
+      cwd = plugin.dir,
       on_exit = function(ok)
         if ok then
-          local new_info = assert(Git.info(self.plugin.dir))
-          if not self.plugin._.cloned then
+          local new_info = assert(Git.info(plugin.dir))
+          if not plugin._.cloned then
             local updated = {
               from = info.commit,
               to = new_info.commit,
             }
-            self.plugin._.updated = updated
+            plugin._.updated = updated
             if updated.from ~= updated.to then
-              self.plugin._.dirty = true
+              plugin._.dirty = true
             end
           end
         end

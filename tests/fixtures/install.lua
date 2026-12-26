@@ -64,3 +64,33 @@ assert(failed:has_errors())
 assert(require("lazy.manage.checker").has_errors())
 assert(not plugin._.tasks[#plugin._.tasks]:output():find("continued after failure"))
 io.stdout:write("verified")
+
+-- A mismatched origin used to delete the checkout before testing its replacement.
+local saved = plugin.dir .. "/personal"
+vim.fn.writefile({ "mine" }, saved)
+git("-C", plugin.dir, "remote", "set-url", "origin", root .. "/other")
+local mismatch = lazy.update({ plugins = { "missing" }, wait = true, show = false })
+assert(mismatch:has_errors())
+assert(vim.fn.readfile(saved)[1] == "mine" and head(plugin.dir) == new)
+
+local test = { name = "broken", url = remote, dir = dir .. "/broken", _ = {} }
+local Task = require("lazy.manage.task")
+local clone = require("lazy.manage.task.git").clone
+local function attempt()
+  local task = Task.new(test, "clone", clone.run, { lockfile = true })
+  task:wait()
+  assert(task:has_errors(), task:output())
+  assert(not test._.installed)
+  assert(#vim.fn.glob(test.dir .. ".cloning-*", false, true) == 0)
+end
+vim.fn.writefile({ vim.json.encode({ broken = { branch = "main", commit = string.rep("a", 40) } }) }, file)
+require("lazy.manage.lock").load(true)
+attempt()
+assert(not vim.uv.fs_stat(test.dir))
+test.url = root .. "/absent"
+attempt()
+assert(not vim.uv.fs_stat(test.dir))
+vim.fn.mkdir(test.dir, "p")
+vim.fn.writefile({ "preserve" }, test.dir .. "/original")
+attempt()
+assert(vim.fn.readfile(test.dir .. "/original")[1] == "preserve")
