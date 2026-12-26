@@ -66,7 +66,7 @@ of an upstream replacement.
 | 0946240 | Open #2179 by dtor | reftable_spec must resolve attached and detached heads, tags and branches. Keep file reads for ordinary checkouts. Reftable needs Git. |
 | e8b8e51, 23663ee, 7ed99b0 | Open #2127 proposes changing defaults | lock_spec and install_spec must preserve good bytes, pulled pins and explicit updates. Keep the default for other users. |
 | 4fe6387 | Downstream inspection API | inspection_spec must resolve inherited options and inspect cached values without unintended evaluation. Retain until equivalent public APIs exist. |
-| 788725b | Partial clones and destructive origin repair, related #2191 | install_spec must preserve unexpected origins and avoid publishing a failed checkout. |
+| 788725b, b2b5b97 | Partial clones and destructive origin repair, related #2191 | install_spec must preserve unexpected origins and avoid publishing a failed checkout. After repair only the resolved task error should clear. |
 | 12a34d4 | #2187, open #2188 and #2189 | Keep this fork's identity until switching back. Verify explicit origin, main and an isolated Git editor index. |
 | a992f05 | Related #2191, upstream resets tracked doc/tags and permits ignored collisions | edits_spec must keep a shipped index, local help edits, staged changes and ignored files across a conflicting checkout. |
 
