@@ -40,8 +40,25 @@ function M.eq(a, b)
   return ra == rb
 end
 
+-- Git writes a sentinel HEAD with reftable storage. Keep the direct
+-- file fast path (also usable without Git) for ordinary checkouts.
+local function resolve(repo, ref)
+  local lines, code = Process.exec({ "git", "symbolic-ref", "-q", ref }, { cwd = repo })
+  if code == 0 then
+    return "ref: " .. lines[1]
+  end
+  lines, code = Process.exec({ "git", "rev-parse", "--verify", ref }, { cwd = repo })
+  if code == 0 then
+    return lines[1]
+  end
+end
+
 function M.head(repo)
-  return Util.head(repo .. "/.git/HEAD")
+  local head = Util.head(repo .. "/.git/HEAD")
+  if head == "ref: refs/heads/.invalid" then
+    return resolve(repo, "HEAD")
+  end
+  return head
 end
 
 ---@class TaggedSemver: Semver
@@ -64,6 +81,9 @@ function M.get_versions(repo, spec)
 end
 
 function M.get_tags(repo)
+  if vim.uv.fs_stat(repo .. "/.git/reftable") then
+    return vim.tbl_keys(M.get_tag_refs(repo))
+  end
   ---@type string[]
   local ret = {}
   Util.ls(repo .. "/.git/refs/tags", function(_, name)
@@ -165,7 +185,11 @@ function M.ref(repo, ...)
   end
 
   -- otherwise just get the ref
-  return Util.head(repo .. "/.git/refs/" .. ref) or M.packed_refs(repo)[ref]
+  local value = Util.head(repo .. "/.git/refs/" .. ref) or M.packed_refs(repo)[ref]
+  if not value and vim.uv.fs_stat(repo .. "/.git/reftable") then
+    return resolve(repo, "refs/" .. ref)
+  end
+  return value
 end
 
 function M.packed_refs(repo)
