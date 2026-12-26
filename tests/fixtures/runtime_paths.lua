@@ -36,10 +36,17 @@ dofile("bootstrap.lua")
 assert(require("literal") == "right", "bootstrap resolved the wrong module")
 package.loaded.literal = nil
 
+-- A user can add a path before its contents are installed. Loading a plugin
+-- must not discard the missing directory or freeze a glob at its first match.
+local later = root .. "/not-yet-installed"
+local packages = root .. "/packages"
+write(packages .. "/first/plugin/first.lua", "vim.g.first_package = true")
+
 local lazy = require("lazy")
 lazy.setup({
   spec = { { import = "myplugins" } },
   local_spec = false,
+  performance = { rtp = { paths = { later, packages .. "/*" } } },
   install = { missing = false },
   pkg = { enabled = false },
   rocks = { enabled = false },
@@ -53,14 +60,29 @@ for _ = 1, 3 do
   vim.cmd("Lazy reload icons")
   assert(require("literal") == "right")
 end
+assert(vim.g.first_package, "initial wildcard match was not sourced")
+assert(vim.o.rtp:find(later, 1, true), "dropped a future directory: " .. vim.o.rtp)
+assert(vim.o.rtp:find(packages .. "/*", 1, true), "lost a wildcard: " .. vim.o.rtp)
+write(later .. "/plugin/future.lua", "vim.g.future = true")
+write(packages .. "/second/plugin/second.lua", "vim.g.second_package = true")
+-- Reload performs another runtimepath write, refreshing Neovim's cache.
+vim.cmd("Lazy reload icons")
+vim.cmd("runtime! plugin/future.lua")
+vim.cmd("runtime! plugin/second.lua")
+assert(vim.g.future and vim.g.second_package, "late runtime directories are invisible")
+
 local norm = require("lazy.core.util").norm
-local seen = {}
-for _, path in ipairs(vim.api.nvim_list_runtime_paths()) do
+local seen, order = {}, {}
+for i, path in ipairs(vim.api.nvim_list_runtime_paths()) do
   path = norm(path)
   seen[path] = (seen[path] or 0) + 1
+  order[path] = i
 end
 assert(seen[norm(dir)] == 1 and seen[norm(dir) .. "/after"] == 1 and not seen[norm(other)], vim.inspect(seen))
 assert(seen[norm(config_dir)] == 1 and seen[norm(config_dir) .. "/after"] == 1, vim.inspect(seen))
+local manager = require("lazy.core.config").me
+assert(order[norm(dir)] == order[manager] + 1, vim.inspect(order))
+assert(order[norm(dir) .. "/after"] < order[norm(config_dir) .. "/after"], vim.inspect(order))
 assert(vim.treesitter.language.add("vim"))
 
 -- In Neovim 0.13 :helptags can expand an environment variable after Ex

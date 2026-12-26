@@ -200,7 +200,7 @@ M.defaults = {
     rtp = {
       reset = true, -- reset the runtime path to $VIMRUNTIME and your config directory
       ---@type string[]
-      paths = {}, -- add any custom paths here that you want to includes in the rtp
+      paths = {}, -- extra runtime directories or glob patterns
       ---@type string[] list any plugins you want to disable here
       disabled_plugins = {
         -- "gzip",
@@ -275,6 +275,27 @@ function M.headless()
   return not M.suspended and #vim.api.nvim_list_uis() == 0
 end
 
+-- Neovim ships parsers in the library just after $VIMRUNTIME in its
+-- default option. The live option may already contain user packages.
+---@return string?
+local function runtime_library()
+  local info = vim.api.nvim_get_option_info2 and vim.api.nvim_get_option_info2("runtimepath", {})
+    or vim.api.nvim_get_option_info("runtimepath")
+  local paths = Util.rtp_entries(info.default)
+  local runtime = vim.env.VIMRUNTIME:gsub(",", "\\,")
+  for i, path in ipairs(paths) do
+    if path == runtime then
+      local lib = paths[i + 1]
+      if lib and lib ~= "" then
+        -- The default only quotes commas. Return a literal directory so
+        -- the caller can apply the same escaping as for the other entries.
+        return (lib:gsub("\\,", ","))
+      end
+      break
+    end
+  end
+end
+
 ---@param opts? LazyConfig
 function M.setup(opts)
   M.options = vim.tbl_deep_extend("force", M.defaults, opts or {})
@@ -301,7 +322,6 @@ function M.setup(opts)
   M.me = debug.getinfo(1, "S").source:sub(2)
   M.me = Util.norm(vim.fn.fnamemodify(M.me, ":p:h:h:h:h"))
   if M.options.performance.rtp.reset then
-    local runtime = vim.env.VIMRUNTIME:gsub(",", "\\,")
     local rtp = {
       Util.rtp_entry(vim.fn.stdpath("config")),
       Util.rtp_entry(vim.fn.stdpath("data") .. "/site"),
@@ -309,20 +329,9 @@ function M.setup(opts)
       Util.rtp_entry(vim.env.VIMRUNTIME),
       Util.rtp_entry(vim.fn.stdpath("config") .. "/after"),
     }
-    -- Neovim puts its library directory after $VIMRUNTIME in the default option.
-    -- The live option can already contain packages or user changes.
-    local info = vim.api.nvim_get_option_info2 and vim.api.nvim_get_option_info2("runtimepath", {})
-      or vim.api.nvim_get_option_info("runtimepath")
-    local paths = vim.fn.split(info.default, [[\\\@<!,]], true)
-    for i, path in ipairs(paths) do
-      if path == runtime then
-        local lib = paths[i + 1]
-        if lib and lib ~= "" then
-          -- The default option already quotes commas. Decode before encoding.
-          table.insert(rtp, #rtp, Util.rtp_entry((lib:gsub("\\,", ","))))
-        end
-        break
-      end
+    local library = runtime_library()
+    if library then
+      table.insert(rtp, #rtp, Util.rtp_entry(library))
     end
     ---@type vim.Option
     vim.opt.rtp = rtp
