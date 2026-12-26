@@ -2,6 +2,9 @@
                           For Neovim >= 0.8.0    Last change: 2026 December 24
 
 ==============================================================================
+Downstream installation and APIs are documented in |lazy-fork.txt|.
+The installation snippets below describe upstream.
+
 Table of Contents                                *lazy.nvim-table-of-contents*
 
 1. 📰 What’s new?                           |lazy.nvim-📰-what’s-new?|
