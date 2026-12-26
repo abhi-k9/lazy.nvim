@@ -63,7 +63,7 @@ local failed = lazy.build({ plugins = { "missing" }, wait = true, show = false }
 assert(failed:has_errors())
 assert(require("lazy.manage.checker").has_errors())
 assert(not plugin._.tasks[#plugin._.tasks]:output():find("continued after failure"))
-io.stdout:write("verified")
+io.write("verified")
 
 -- A mismatched origin used to delete the checkout before testing its replacement.
 local saved = plugin.dir .. "/personal"

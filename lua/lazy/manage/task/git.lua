@@ -2,7 +2,6 @@ local Async = require("lazy.async")
 local Config = require("lazy.core.config")
 local Git = require("lazy.manage.git")
 local Lock = require("lazy.manage.lock")
-local Util = require("lazy.util")
 
 local throttle = {}
 throttle.running = 0
