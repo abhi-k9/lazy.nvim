@@ -9,7 +9,7 @@ local function handles()
     local kind = handle:get_type()
     if not handle:is_closing() and (kind == "timer" or kind == "process" or kind == "pipe") then
       local key = kind .. (handle:is_active() and " active" or " stopped")
-      result[key] = (result[key] or 0) + 1
+      result[handle] = key
     end
   end)
   return result
@@ -43,7 +43,11 @@ describe("process ownership", function()
     proc:kill()
     proc:wait()
     assert(proc.signal ~= 0 or proc.code ~= 0)
-    assert.same(before, handles())
+    -- Existing Neovim or suite timers can expire while the children run.
+    -- Check identity so their disappearance cannot hide a new leak either.
+    for handle, kind in pairs(handles()) do
+      assert(before[handle], "retained " .. kind .. " " .. tostring(handle))
+    end
     assert.is_nil(next(Process.running))
   end)
 

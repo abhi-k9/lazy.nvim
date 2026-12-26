@@ -22,7 +22,7 @@ describe("async waits", function()
       return exiting
     end
     local work = Async.new(function()
-      Async.sleep(1000)
+      Async.running():suspend()
     end)
     vim.defer_fn(function()
       exiting = true
