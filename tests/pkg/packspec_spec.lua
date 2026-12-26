@@ -21,6 +21,13 @@ describe("packspec", function()
     assert.same({ { url = "https://github.com/user/plugin1.git", version = ">=1.0.0" } }, pkg.spec)
   end)
 
+  it("ignores malformed metadata and includes a Lazy override once", function()
+    assert.same({}, get({ dependencies = true, lazy = "invalid" }).spec)
+    local pkg = get({ dependencies = { false, {}, { src = "repo", version = {} } }, lazy = { lazy = true } })
+    assert.equal(1, #pkg.spec)
+    assert.is_true(pkg.spec[1].lazy)
+  end)
+
   it("reads dependencies as a vim.pack manifest list", function()
     local pkg = get({
       dependencies = {
@@ -33,7 +40,7 @@ describe("packspec", function()
     assert.same({
       { url = "https://codeberg.org/user/plugin1" },
       { url = "https://github.com/user/plugin2.git", version = ">=1.0.0" },
-      { url = "https://github.com/user/plugin3.git" },
+      -- An ambiguous quoted ref must never silently install another revision.
     }, pkg.spec)
   end)
 end)

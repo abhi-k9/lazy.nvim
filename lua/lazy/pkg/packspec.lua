@@ -24,13 +24,13 @@ function M.get(plugin)
     return vim.json.decode(Util.read_file(file))
   end, "`" .. M.pkg_file .. "` for **" .. plugin.name .. "** has errors:")
 
-  if not pkg then
+  if type(pkg) ~= "table" then
     return
   end
 
   ---@type LazySpec
   local ret = {}
-  if pkg.dependencies then
+  if type(pkg.dependencies) == "table" then
     for key, value in pairs(pkg.dependencies) do
       ---@type string?, string?
       local url, version = key, value
@@ -42,10 +42,11 @@ function M.get(plugin)
         end
         -- a quoted version names a branch, tag or commit, which can't be told apart here
         if type(version) == "string" and version:match("^'.*'$") then
-          version = nil
+          Util.warn("Declare " .. tostring(url) .. " explicitly to select " .. version .. " from pkg.json")
+          url = nil
         end
       end
-      if type(url) == "string" then
+      if type(url) == "string" and url ~= "" and (version == nil or type(version) == "string") then
         -- HACK: Add `.git` to github urls
         if url:find("github") and not url:match("%.git$") then
           url = url .. ".git"
@@ -55,13 +56,10 @@ function M.get(plugin)
     end
   end
   local p = pkg.lazy
-  if p then
+  if type(p) == "table" then
     p.url = p.url or plugin.url
     p.dir = p.dir or plugin.dir
     ret[#ret + 1] = p
-  end
-  if pkg.lazy then
-    ret[#ret + 1] = pkg.lazy
   end
   return {
     source = "lazy",
