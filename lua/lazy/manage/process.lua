@@ -24,6 +24,9 @@ M.running = setmetatable({}, { __mode = "k" })
 ---@field cmd string
 ---@field opts ProcessOpts
 ---@field timeout? uv_timer_t
+---@field escalation? uv_timer_t
+---@field cancelled? boolean
+---@field read_error? string
 ---@field timedout? boolean
 ---@field data string
 ---@field check? uv_check_t
@@ -61,65 +64,104 @@ function Process.new(cmd, opts)
   return self
 end
 
+local function close(handle)
+  if handle and not handle:is_closing() then
+    handle:close()
+  end
+end
+
 ---@async
 function Process:_run()
-  self:guard()
   local stdout = assert(uv.new_pipe())
   local stderr = assert(uv.new_pipe())
-  self.handle = uv.spawn(self.cmd, {
+  -- Exit and the two EOFs can arrive in any order. Never discard the last
+  -- writes or resume the task twice. Keep the guard until all three finish.
+  local exited, finished = false, false
+  local function finish()
+    if exited and stdout:is_closing() and stderr:is_closing() and not finished then
+      finished = true
+      close(self.timeout)
+      M.running[self.handle] = nil
+      self:resume()
+    end
+  end
+  local function read(pipe, is_stderr)
+    pipe:read_start(function(err, data)
+      if err or not data then
+        close(pipe)
+        if err then
+          self.read_error = err
+        end
+        finish()
+      else
+        self:on_data(nil, data, is_stderr)
+      end
+    end)
+  end
+  local ok, handle, err = pcall(uv.spawn, self.cmd, {
     stdio = { nil, stdout, stderr },
     args = self.opts.args,
     cwd = self.opts.cwd,
     env = self:env(),
   }, function(code, signal)
-    self.code = code
-    self.signal = signal
-    if self.timeout then
-      self.timeout:stop()
-    end
-    self.handle:close()
-    stdout:close()
-    stderr:close()
-    self:resume()
+    self.code, self.signal = code, signal
+    exited = true
+    close(self.escalation)
+    close(self.handle)
+    finish()
   end)
-
-  if self.handle then
-    M.running[self.handle] = self
-    stdout:read_start(function(err, data)
-      self:on_data(err, data)
-    end)
-    stderr:read_start(function(err, data)
-      self:on_data(err, data, true)
-    end)
-    self:suspend()
-    while not (self.handle:is_closing() and stdout:is_closing() and stderr:is_closing()) do
-      Async.yield()
+  if ok and handle then
+    self.handle = handle
+    M.running[handle] = self
+    read(stdout, false)
+    read(stderr, true)
+    if self.opts.timeout then
+      self.timeout = assert(uv.new_timer())
+      self.timeout:start(self.opts.timeout, 0, function()
+        self.timedout = true
+        self:kill()
+        -- Descendants may still hold a copy of the parent's pipe.
+        close(stdout)
+        close(stderr)
+        finish()
+      end)
     end
+    self:suspend()
   else
-    self.data = "Failed to spawn process " .. self.cmd .. " " .. vim.inspect(self.opts)
+    close(stdout)
+    close(stderr)
+    self.data = "Failed to spawn process " .. self.cmd .. ": " .. tostring(ok and err or handle)
   end
   self:on_exit()
 end
 
+function Process:success()
+  return self.code == 0 and self.signal == 0 and not self.cancelled and not self.timedout and not self.read_error
+end
+
 function Process:on_exit()
-  self.data = self.data:gsub("[^\r\n]+\r", "")
+  -- Match complete records, including the final unterminated line, in one
+  -- pass. Searching for a missing CR at every byte was quadratic on long lines.
+  if self.data:find("\r", 1, true) then
+    self.data = (self.data .. "\n")
+      :gsub("[^\r\n]*[\r\n]", function(line)
+        return line:sub(-1) == "\r" and "" or line
+      end)
+      :sub(1, -2)
+  end
+  if self.read_error then
+    self.data = self.data .. "\n" .. self.read_error
+  end
   if self.timedout then
     self.data = self.data .. "\n" .. "Process was killed because it reached the timeout"
   elseif self.signal ~= 0 then
-    self.data = self.data .. "\n" .. "Process was killed with SIG" .. M.signals[self.signal]:upper()
+    self.data = self.data
+      .. "\n"
+      .. "Process was killed with SIG"
+      .. (M.signals[self.signal] or tostring(self.signal)):upper()
   end
   if self.opts.on_exit then
-    self.opts.on_exit(self.code == 0 and self.signal == 0, self.data)
-  end
-end
-
-function Process:guard()
-  if self.opts.timeout then
-    self.timeout = assert(uv.new_timer())
-    self.timeout:start(self.opts.timeout, 0, function()
-      self.timedout = true
-      self:kill()
-    end)
+    self.opts.on_exit(self:success(), self.data)
   end
 end
 
@@ -128,10 +170,24 @@ function Process:env()
   local env = vim.tbl_extend("force", {
     GIT_SSH_COMMAND = "ssh -oBatchMode=yes",
   }, uv.os_environ(), self.opts.env or {})
-  env.GIT_DIR = nil
-  env.GIT_WORK_TREE = nil
+  for _, key in ipairs({
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_PREFIX",
+    "GIT_GRAFT_FILE",
+    "GIT_SHALLOW_FILE",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_QUARANTINE_PATH",
+    "GIT_NAMESPACE",
+  }) do
+    env[key] = nil
+  end
   env.GIT_TERMINAL_PROMPT = "0"
-  env.GIT_INDEX_FILE = nil
 
   ---@type string[]
   local env_flat = {}
@@ -143,20 +199,29 @@ end
 
 ---@param signals uv.aliases.signals|uv.aliases.signals[]|nil
 function Process:kill(signals)
-  if not self.handle or self.handle:is_closing() then
+  if not self.handle or self.handle:is_closing() or self.escalation then
     return
   end
   signals = signals or { "sigterm", "sigkill" }
   signals = type(signals) == "table" and signals or { signals }
-  ---@cast signals uv.aliases.signals[]
-  local timer = assert(uv.new_timer())
-  timer:start(0, 1000, function()
-    if self.handle and not self.handle:is_closing() and #signals > 0 then
-      self.handle:kill(table.remove(signals, 1))
-    else
-      timer:stop()
+  self.cancelled = true
+  local index = 1
+  local function send()
+    if self.handle:is_closing() or not signals[index] then
+      close(self.escalation)
+      return
     end
-  end)
+    self.handle:kill(signals[index])
+    index = index + 1
+    if not signals[index] then
+      close(self.escalation)
+    end
+  end
+  if #signals > 1 then
+    self.escalation = assert(uv.new_timer())
+    self.escalation:start(1000, 1000, send)
+  end
+  send()
 end
 
 ---@param err? string
@@ -172,10 +237,9 @@ function Process:on_data(err, data, is_stderr)
     self.opts.on_data(data, is_stderr)
   end
   self.data = self.data .. data:gsub("\r\n", "\n")
-  local lines = vim.split(vim.trim(self.data:gsub("\r$", "")):gsub("[^\n\r]+\r", ""), "\n")
-
   if self.opts.on_line then
-    self.opts.on_line(lines[#lines])
+    local tail = self.data:reverse():match("^%s*([^\r\n]*)")
+    self.opts.on_line(vim.trim(tail:reverse()))
   end
 end
 
@@ -233,7 +297,20 @@ function M.exec(cmd, opts)
   opts = opts or {}
   local proc = M.spawn(cmd, opts)
   proc:wait()
-  return vim.split(proc.data, "\n"), proc.code
+  return vim.split(proc.data, "\n"), proc:success() and 0 or (proc.code ~= 0 and proc.code or 1)
 end
+
+-- The executor will no longer drain suspended waiters during shutdown.
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  once = true,
+  callback = function()
+    for handle, proc in pairs(M.running) do
+      if not handle:is_closing() then
+        proc.cancelled = true
+        handle:kill("sigkill")
+      end
+    end
+  end,
+})
 
 return M

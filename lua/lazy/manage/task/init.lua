@@ -191,7 +191,11 @@ end
 ---@param cmd string
 ---@param opts? ProcessOpts
 function Task:spawn(cmd, opts)
-  opts = opts or {}
+  -- Process also accepts on_exit. Invoke the task callback once here, in
+  -- the task coroutine, so callback errors reach the runner.
+  opts = vim.tbl_extend("force", {}, opts or {})
+  local on_exit = opts.on_exit
+  opts.on_exit = nil
   local on_line = opts.on_line
 
   local headless = Config.headless() and Config.options.headless.process
@@ -215,16 +219,19 @@ function Task:spawn(cmd, opts)
   local proc = Process.spawn(cmd, opts)
   proc:wait()
 
-  local ok = proc.code == 0 and proc.signal == 0
-  if not headless then
-    local msg = vim.trim(proc.data)
-    if #msg > 0 then
-      self:log(vim.trim(proc.data), ok and vim.log.levels.DEBUG or vim.log.levels.ERROR)
-    end
+  local ok = proc:success() and not proc:running()
+  local msg = vim.trim(proc.data)
+  if not headless and msg ~= "" then
+    self:log(msg, ok and vim.log.levels.DEBUG or vim.log.levels.ERROR)
+  elseif not ok then
+    -- Streamed bytes were already printed. Keep an actionable error even
+    -- when the command failed silently or could not start at all.
+    self:error(
+      not proc.handle and msg ~= "" and msg or ("%s failed (exit %s, signal %s)"):format(cmd, proc.code, proc.signal)
+    )
   end
-
-  if opts.on_exit then
-    pcall(opts.on_exit, ok, proc.data)
+  if on_exit then
+    on_exit(ok, proc.data)
   end
   return ok
 end
