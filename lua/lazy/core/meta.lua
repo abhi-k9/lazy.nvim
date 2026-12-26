@@ -304,26 +304,46 @@ end
 --- Removes plugins that are disabled.
 function M:fix_disabled()
   local changes = 0
-  local function check(top)
-    for _, plugin in pairs(self.plugins) do
-      if (plugin._.top or false) == top then
-        if plugin.enabled == false or (type(plugin.enabled) == "function" and not plugin.enabled()) then
-          changes = changes + 1
-          if plugin.optional then
-            self:del(plugin.name)
-          else
-            self:disable(plugin)
+  -- A nested override can vanish when its owner is disabled. Resolve the
+  -- outermost effective "enabled" first, even when the owner is also
+  -- mentioned by its descendants (#2186). Rebuild before considering the
+  -- remaining overrides. Never invoke ancestor predicates recursively.
+  local candidates = {}
+  for _, plugin in pairs(self.plugins) do
+    if plugin.enabled ~= nil then
+      local depth = 0
+      if rawget(plugin, "enabled") == nil then
+        for i = #plugin._.frags, 1, -1 do
+          local fragment = self.fragments:get(plugin._.frags[i])
+          if rawget(fragment.spec, "enabled") ~= nil then
+            while fragment.pid do
+              depth = depth + 1
+              fragment = self.fragments:get(fragment.pid)
+            end
+            break
           end
-          self:rebuild()
         end
+      end
+      candidates[#candidates + 1] = { plugin = plugin, depth = depth }
+    end
+  end
+  table.sort(candidates, function(a, b)
+    return a.depth < b.depth or (a.depth == b.depth and a.plugin.name < b.plugin.name)
+  end)
+  for _, candidate in ipairs(candidates) do
+    local plugin = candidate.plugin
+    if self.plugins[plugin.name] == plugin then
+      if plugin.enabled == false or (type(plugin.enabled) == "function" and not plugin.enabled()) then
+        changes = changes + 1
+        if plugin.optional then
+          self:del(plugin.name)
+        else
+          self:disable(plugin)
+        end
+        self:rebuild()
       end
     end
   end
-  -- disable top-level plugins first, since they may have non-top-level frags
-  -- that disable other plugins
-  check(true)
-  -- then disable non-top-level plugins
-  check(false)
   return changes
 end
 
@@ -411,11 +431,11 @@ function M:resolve()
 
   local changes
   repeat
-    changes = self:fix_disabled()
+    changes = self:fix_optional()
+    changes = changes + self:fix_disabled()
     if changes > 0 then
       changes = changes + self:fix_optional_pkgs()
     end
-    changes = changes + self:fix_optional()
   until changes == 0
   Util.track()
 end

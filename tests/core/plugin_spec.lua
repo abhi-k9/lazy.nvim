@@ -551,6 +551,34 @@ describe("plugin opts", function()
 end)
 
 describe("plugin spec", function()
+  it("fragments with disabled ancestor do not contribute to final spec", function()
+    local spec = Plugin.Spec.new({
+      { "foo/bar" },
+      {
+        "foo/disabled",
+        enabled = false,
+        specs = {
+          {
+            "foo/child",
+            specs = {
+              {
+                "foo/disabled",
+                opts = {},
+              },
+            },
+          },
+          {
+            "foo/bar",
+            enabled = false,
+          },
+        },
+      },
+    })
+
+    assert(spec.plugins.bar)
+    assert(spec.plugins.bar.enabled ~= false)
+  end)
+
   it("only includes fragments from enabled plugins", function()
     local tests = {
       {
@@ -576,5 +604,55 @@ describe("plugin spec", function()
       assert(spec.plugins.bar)
       assert.same(test.expected_opts, Plugin.values(spec.plugins.bar, "opts"))
     end
+  end)
+end)
+
+describe("pkg cache reload", function()
+  local Pkg = require("lazy.pkg")
+  local orig = { loadfile = _G.loadfile, update = Pkg.update, plugins = Config.plugins, spec = Config.spec }
+  local pkg_opts = { enabled = Config.options.pkg.enabled, cache = Config.options.pkg.cache }
+
+  after_each(function()
+    _G.loadfile, Pkg.update = orig.loadfile, orig.update
+    Config.plugins, Config.spec = orig.plugins, orig.spec
+    Config.options.pkg.enabled, Config.options.pkg.cache = pkg_opts.enabled, pkg_opts.cache
+    rawset(Pkg, "cache", nil)
+    Pkg.dirty = false
+  end)
+
+  it("regenerates the cache at most once per load", function()
+    local cache = vim.fn.tempname() .. "/pkg-cache.lua"
+    Config.options.pkg.enabled, Config.options.pkg.cache = true, cache
+    rawset(Pkg, "cache", nil)
+    Pkg.dirty = false
+    _G.loadfile = function(path, ...)
+      if path == cache then
+        error("EACCES: simulated")
+      end
+      return orig.loadfile(path, ...)
+    end
+    local updates = 0
+    Pkg.update = function(...)
+      updates = updates + 1
+      if updates > 1 then
+        error("Pkg.update called more than once")
+      end
+      return orig.update(...)
+    end
+    Plugin.load()
+    assert.equals(1, updates)
+  end)
+end)
+
+describe("scoped disable overrides", function()
+  it("honors a later enable and prunes optional scopes", function()
+    local spec = Plugin.Spec.new({
+      { "test/present" },
+      { "test/optional", optional = true, specs = { { "test/present", enabled = false } } },
+      { "test/owner", enabled = false, specs = { { "test/dependency" } } },
+      { "test/owner", enabled = true },
+    })
+    assert(spec.plugins.present)
+    assert(spec.plugins.dependency)
   end)
 end)
