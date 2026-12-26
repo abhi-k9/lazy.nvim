@@ -69,8 +69,27 @@ of an upstream replacement.
 | 788725b, b2b5b97 | Partial clones and destructive origin repair, related #2191 | install_spec must preserve unexpected origins and avoid publishing a failed checkout. After repair only the resolved task error should clear. |
 | 12a34d4 | #2187, open #2188 and #2189 | Keep this fork's identity until switching back. Verify explicit origin, main and an isolated Git editor index. |
 | a992f05 | Related #2191, upstream resets tracked doc/tags and permits ignored collisions | edits_spec must keep a shipped index, local help edits, staged changes and ignored files across a conflicting checkout. |
+| 3806042, 570e3a9 | Literal runtime directories, script names and help output | runtime_paths_spec must load the intended module and scripts after reload, keep the bundled parser, index the correct README and leave a matching sibling's tags alone. |
 
 ## Recovery and limitations
+
+### How a runtime path reaches Neovim
+
+Keep the directory on a spec literal. The loader encodes it only when
+writing the comma-separated runtimepath option. Neovim returns decoded
+directories when Lazy asks for the complete list. Every insertion must
+therefore encode the previous entries again. File operations and Git
+still use the original names. The standalone bootstrap runs before the
+module loader, so keep its encoding in sync with `lazy.core.util.rtp_entry`.
+
+Neovim 0.13 can expand a path again in `:runtime`, named runtime searches,
+`:source` and `:helptags`. Use a plain directory or a stable link to the
+profile for complete editor support when its name contains glob syntax
+or a defined environment variable. Lazy uses `:luafile` for a Lua script
+whose name would expand a variable. It reports an error for Vimscript
+and help generation in that case to avoid reading or writing a sibling.
+
+### Installation and recovery
 
 Install from `https://github.com/abhi-k9/lazy.nvim.git` with remote
 `origin` and branch `main`. For production, check out a reviewed merge SHA

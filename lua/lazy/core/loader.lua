@@ -108,8 +108,9 @@ function M.startup()
   -- load filetype.lua first since plugins might depend on that
   M.source(vim.env.VIMRUNTIME .. "/filetype.lua")
 
-  -- backup original rtp
-  local rtp = vim.opt.rtp:get() --[[@as string[] ]]
+  -- Filesystem walks need the resolved directories. Option entries still
+  -- contain the escapes used to protect literal glob characters.
+  local rtp = vim.api.nvim_get_runtime_file("", true)
 
   -- 1. run plugin init
   Util.track({ start = "init" })
@@ -148,9 +149,7 @@ function M.startup()
 
   -- 4. load after plugins
   Util.track({ start = "after" })
-  for _, path in
-    ipairs(vim.opt.rtp:get() --[[@as string[] ]])
-  do
+  for _, path in ipairs(vim.api.nvim_get_runtime_file("", true)) do
     if path:find("after/?$") then
       M.source_runtime(path, "plugin")
     end
@@ -494,6 +493,11 @@ function M.add_to_rtp(plugin)
     table.insert(rtp, idx_after or (#rtp + 1), after)
   end
 
+  -- nvim_get_runtime_file returned literal names for *all* entries.
+  -- Protect the old entries too, or the next plugin undoes our escaping.
+  for i, path in ipairs(rtp) do
+    rtp[i] = Util.rtp_entry(path)
+  end
   ---@type vim.Option
   vim.opt.rtp = rtp
 end
@@ -513,7 +517,7 @@ end
 function M.source(path)
   Util.track({ runtime = path })
   Util.try(function()
-    vim.cmd("source " .. path)
+    Util.file_cmd("source", path)
   end, "Failed to source `" .. path .. "`")
   Util.track()
 end

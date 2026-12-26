@@ -134,7 +134,7 @@ function M.bootstrap()
     })
     assert(code == 0, table.concat(output, "\n"))
   end
-  vim.opt.rtp:prepend(lazypath)
+  vim.opt.rtp:prepend(require("lazy.core.util").rtp_entry(lazypath))
 end
 
 -- A name always follows the current spec. A hook may instead pass the exact

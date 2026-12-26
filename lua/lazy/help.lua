@@ -11,7 +11,8 @@ function M.index(plugin)
   local files = {}
 
   for _, file in ipairs(Config.options.readme.files) do
-    vim.list_extend(files, vim.fn.expand(plugin.dir .. "/" .. file, false, true))
+    -- Only the configured README pattern may contain wildcards.
+    vim.list_extend(files, vim.fn.glob(Util.glob_dir(plugin.dir) .. "/" .. file, false, true))
   end
 
   ---@type table<string,{file:string, tag:string, line:string}>
@@ -40,7 +41,7 @@ end
 
 function M.update()
   if Config.plugins["lazy.nvim"] then
-    vim.cmd.helptags(Config.plugins["lazy.nvim"].dir .. "/doc")
+    Util.file_cmd("helptags", Config.plugins["lazy.nvim"].dir .. "/doc")
   end
   if Config.options.readme.enabled == false then
     return

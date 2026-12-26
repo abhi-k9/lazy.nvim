@@ -295,7 +295,7 @@ function M.setup(opts)
   vim.fn.mkdir(M.options.root, "p")
 
   if M.options.performance.reset_packpath then
-    vim.go.packpath = vim.env.VIMRUNTIME
+    vim.go.packpath = Util.rtp_entry(vim.env.VIMRUNTIME)
   end
 
   M.me = debug.getinfo(1, "S").source:sub(2)
@@ -303,11 +303,11 @@ function M.setup(opts)
   if M.options.performance.rtp.reset then
     local runtime = vim.env.VIMRUNTIME:gsub(",", "\\,")
     local rtp = {
-      vim.fn.stdpath("config"),
-      vim.fn.stdpath("data") .. "/site",
-      M.me,
-      runtime,
-      vim.fn.stdpath("config") .. "/after",
+      Util.rtp_entry(vim.fn.stdpath("config")),
+      Util.rtp_entry(vim.fn.stdpath("data") .. "/site"),
+      Util.rtp_entry(M.me),
+      Util.rtp_entry(vim.env.VIMRUNTIME),
+      Util.rtp_entry(vim.fn.stdpath("config") .. "/after"),
     }
     -- Neovim puts its library directory after $VIMRUNTIME in the default option.
     -- The live option can already contain packages or user changes.
@@ -318,8 +318,8 @@ function M.setup(opts)
       if path == runtime then
         local lib = paths[i + 1]
         if lib and lib ~= "" then
-          -- Keep the escaping from the default option when inserting the path.
-          table.insert(rtp, #rtp, lib)
+          -- The default option already quotes commas. Decode before encoding.
+          table.insert(rtp, #rtp, Util.rtp_entry((lib:gsub("\\,", ","))))
         end
         break
       end
@@ -328,9 +328,10 @@ function M.setup(opts)
     vim.opt.rtp = rtp
   end
   for _, path in ipairs(M.options.performance.rtp.paths) do
-    vim.opt.rtp:append(path)
+    -- Keep intentional patterns such as /opt/* working for custom paths.
+    vim.opt.rtp:append(vim.uv.fs_stat(path) and Util.rtp_entry(path) or path)
   end
-  vim.opt.rtp:append(M.options.readme.root)
+  vim.opt.rtp:append(Util.rtp_entry(M.options.readme.root))
 
   -- disable plugin loading since we do all of that ourselves
   vim.go.loadplugins = false

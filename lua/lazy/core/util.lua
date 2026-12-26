@@ -70,6 +70,53 @@ function M.normname(name)
   return ret
 end
 
+---Escape the directory part of a glob without changing the filename pattern.
+---@param path string
+---@return string
+function M.glob_dir(path)
+  if M.is_win then
+    -- A backslash before [ is a directory separator on Windows.
+    return (path:gsub("%[", "[[]"):gsub("%$", "[$]"))
+  end
+  return vim.fn.escape(path, "[*?{$")
+end
+
+---Encode one directory for the comma-separated, glob-aware 'runtimepath'.
+---Keep paths raw for filesystem calls, module identities and comparisons.
+---@param path string
+---@return string
+function M.rtp_entry(path)
+  if not path:find("[,%[*?{$]") then
+    return path
+  end
+  return (M.glob_dir(path):gsub(",", "\\,"))
+end
+
+---Run a command on one concrete file or directory. Disabling Ex expansion
+---protects spaces, %, #, globs and pipes. :source and :helptags can still
+---expand environment variables internally, after the Ex parser has finished.
+---@param cmd "source"|"helptags"
+---@param path string
+function M.file_cmd(cmd, path)
+  if path:find("$", 1, true) then
+    for name in path:gmatch("%${?([%w_]+)") do
+      if vim.env[name] then
+        -- :luafile accepts the exact filename. For Vimscript and help tags
+        -- there is no equivalent. Never read or overwrite a sibling instead.
+        if cmd == "source" and path:sub(-4) == ".lua" then
+          cmd = "luafile"
+          break
+        end
+        error("Neovim may expand $" .. name .. " in " .. path .. ". Use a path without variables.")
+      end
+    end
+  end
+  return vim.api.nvim_cmd(
+    { cmd = cmd, args = { path }, magic = { file = false, bar = false } },
+    { output = cmd == "helptags" }
+  )
+end
+
 ---@return string
 function M.norm(path)
   if path:sub(1, 1) == "~" then
