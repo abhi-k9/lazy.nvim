@@ -215,11 +215,14 @@ function M.sync(opts)
   local clean_opts = vim.deepcopy(opts)
   clean_opts.plugins = nil
   local clean = M.clean(clean_opts)
-  local install = M.install(opts)
-  local update = M.update(opts)
   clean:wait(function()
-    install:wait(function()
-      update:wait(function()
+    -- Do not publish a new lock or install into a failed cleanup.
+    if clean:has_errors() then
+      vim.api.nvim_exec_autocmds("User", { pattern = "LazySync", modeline = false })
+      return
+    end
+    M.install(opts):wait(function()
+      M.update(opts):wait(function()
         vim.api.nvim_exec_autocmds("User", { pattern = "LazySync", modeline = false })
       end)
     end)
@@ -229,8 +232,17 @@ end
 ---@param opts? ManagerOpts
 function M.clean(opts)
   opts = M.opts(opts, { mode = "clean" })
+  -- Explicit deletion of a managed plugin (x in the UI) has no inventory
+  -- entry. Snapshot it before LazyCleanPre can change the destination.
+  local selected = {}
+  for _, item in pairs(opts.plugins or {}) do
+    local plugin = type(item) == "string" and Config.plugins[item] or item
+    if type(plugin) == "table" and not plugin._.is_local and not plugin._.cleanup then
+      selected[plugin.name] = require("lazy.manage.task.fs").plan(plugin.name)
+    end
+  end
   return M.run({
-    pipeline = { "fs.clean" },
+    pipeline = { { "fs.clean", selected = selected } },
     plugins = Config.to_clean,
   }, opts):wait(function(runner)
     if opts.write_lockfile ~= false and not runner:has_errors() then

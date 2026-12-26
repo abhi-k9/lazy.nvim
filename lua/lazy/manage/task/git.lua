@@ -169,7 +169,8 @@ M.clone = {
     end
     -- Keep interrupted clones out of the inventory. Checkout the requested
     -- revision in the private directory before making it visible to readers.
-    local stage = assert(vim.uv.fs_mkdtemp(dir .. ".cloning-XXXXXX"))
+    local staging = require("lazy.manage.task.fs").stage(self.plugin)
+    local stage = staging.path
     table.insert(args, stage)
     local ok, err = pcall(function()
       if not self:spawn("git", { args = args }) then
@@ -183,6 +184,7 @@ M.clone = {
       end
       local info = assert(Git.info(stage))
       assert(info.commit, "Missing commit in " .. stage)
+      staging.verify()
       if vim.uv.fs_lstat(dir) then
         -- A concurrent publisher wins only if it installed the same checkout.
         local winner = Git.info(dir)
@@ -199,7 +201,7 @@ M.clone = {
       self.plugin._.dirty = true
     end)
     if stage then
-      vim.fn.delete(stage, "rf")
+      staging.discard()
     end
     if not ok then
       error(err, 0)

@@ -140,8 +140,26 @@ function M.norm(path)
     end
     path = home .. path:sub(2)
   end
-  path = path:gsub("\\", "/"):gsub("/+", "/")
-  return path:sub(-1) == "/" and path:sub(1, -2) or path
+  if M.is_win then
+    path = path:gsub("\\", "/")
+  end
+  -- Keep the share prefix and drive root. C: alone is drive-relative.
+  local unc = M.is_win and path:sub(1, 2) == "//"
+  path = (unc and "/" or "") .. path:gsub("/+", "/")
+  return path ~= "/" and not path:match("^%a:/$") and path:gsub("/$", "") or path
+end
+
+-- Anchor specs once, before a later :cd can redirect a queued task. Leave
+-- parent components to the filesystem (link/.. need not be the link's parent).
+function M.abspath(path, base)
+  path = M.norm(path)
+  if M.is_win and (path:match("^%a:[^/]") or path:match("^%a:$") or path:match("^/[^/]")) then
+    return M.norm(vim.fn.fnamemodify(path, ":p"))
+  end
+  if path:sub(1, 1) == "/" or (M.is_win and path:match("^%a:/")) then
+    return path
+  end
+  return M.norm((base or assert(vim.uv.cwd())) .. "/" .. path)
 end
 
 ---@param opts? {level?: number}
@@ -269,10 +287,10 @@ function M.ls(path, fn)
 
     local fname = path .. "/" .. name
 
-    -- HACK: type is not always returned due to a bug in luv,
-    -- so fecth it with fs_stat instead when needed.
-    -- see https://github.com/folke/lazy.nvim/issues/306
-    if fn(fname, name, t or vim.uv.fs_stat(fname).type) == false then
+    -- luv can omit the type (#306). A link must stay a link even then,
+    -- and a concurrent writer may already have removed the entry.
+    t = t or (vim.uv.fs_lstat(fname) or {}).type
+    if t and fn(fname, name, t) == false then
       break
     end
   end

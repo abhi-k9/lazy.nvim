@@ -39,6 +39,7 @@ children cannot read personal settings. Recheck formatting with
 | Where does the initial runtime path come from? | [Config.setup](lua/lazy/core/config.lua) builds it from the profile, manager, runtime and bundled parser library. | [Bundled parsers](tests/core/init_spec.lua) |
 | When does the plugin directory become searchable? | [Loader.add_to_rtp](lua/lazy/core/loader.lua) inserts it before loading dependencies. Startup sources the plugin scripts and then the overrides under `after/`. | [Literal paths and reloads](tests/core/runtime_paths_spec.lua) |
 | Which options apply? | [The public inspection functions](lua/lazy/init.lua) read the current spec. Use [the peek option](doc/lazy-fork.txt) for a passive check. | [Inspection](tests/core/inspection_spec.lua) |
+| What can cleanup remove? | [Spec resolution](lua/lazy/core/meta.lua) records local directories. [Ownership](lua/lazy/core/ownership.lua) reserves their containers. [Cleanup](lua/lazy/manage/task/fs.lua) checks each removal. | [Real checkouts and races](tests/manage/cleanup_spec.lua) |
 | What happens if a task fails? | [The runner](lua/lazy/manage/runner.lua) tracks task errors. [Lock handling](lua/lazy/manage/lock.lua) protects the previous file. | [Task failures](tests/manage/failure_spec.lua) |
 
 ## Monthly review and release
@@ -92,6 +93,7 @@ of an upstream replacement.
 | 12a34d4 | #2187, open #2188 and #2189 | Keep this fork's identity until switching back. Verify explicit origin, main and an isolated Git editor index. |
 | a992f05 | Related #2191, upstream resets tracked doc/tags and permits ignored collisions | edits_spec must keep a shipped index, local help edits, staged changes and ignored files across a conflicting checkout. |
 | 3806042, 570e3a9, fde976b | Literal runtime directories, script names and help output | runtime_paths_spec must load the intended module and scripts after reload, preserve globs and future directories, keep the bundled parser, index the correct README and leave a matching sibling's tags alone. |
+| 47a76eb | [#2030](https://github.com/folke/lazy.nvim/pull/2030) by arjunmahishi identifies in-root development checkouts | cleanup_spec must preserve the worktree, index and untracked files through clean, sync and failed operations while removing an unused checkout. |
 
 ## Recovery and limitations
 
@@ -115,6 +117,38 @@ profile for complete editor support when its name contains glob syntax
 or a defined environment variable. Lazy uses `:luafile` for a Lua script
 whose name would expand a variable. It reports an error for Vimscript
 and help generation in that case to avoid reading or writing a sibling.
+
+### Who owns a checkout?
+
+1. An explicit `dir` or selected development path belongs to the user,
+   including when the spec is later disabled or pruned. A missing local
+   directory stays missing. A dev fallback selects a managed checkout.
+   Relative paths use the setup directory across reloads.
+2. Inventory matches direct children of the installation root. A local
+   path reserves its top-level container and the resolved target of a link.
+   Local ownership wins when paths overlap. A managed plugin with
+   `cond = false` keeps its slot and dependencies. Disabled and optional-only
+   managed plugins remain eligible for cleanup. Marking dev plugins local
+   without reserving their paths, as in #2030, leaves them on the unused list.
+3. Only unused candidates need directory snapshots during discovery.
+   Explicit UI deletion takes its own snapshot before the pre-event.
+   Check identity, location and reservations again at removal. Move the
+   directory to a private sibling and verify its identity before descending.
+   Never follow links or junctions in that tree. Failed builds and staged
+   clones must also retain the identity they acquired before yielding.
+
+Run `nvim -l tests/ci.lua tests/manage/cleanup_spec.lua`. The child editors
+use local Git transport, real links or junctions and a controlled handoff
+between two editors. Test case-sensitive and insensitive volumes when
+changing path comparison. On Windows and macOS a case-only collision is
+conservatively reserved. Use separate plugin and rocks roots.
+
+Before cleanup inspect unused checkouts, including ignored and untracked
+files. A dirty managed tree is still eligible. Generated files are common
+and a clean status cannot rule out unpublished commits. Keep personal
+work outside managed roots when a declaration might be absent. Editors
+running older versions cannot honor guards. Path-based libuv operations
+assume trusted roots and no external writer tampering with private trees.
 
 ### Installation and recovery
 

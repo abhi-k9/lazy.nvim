@@ -214,7 +214,7 @@ function M:_rebuild(name)
   plugin.dev = super.dev
   plugin.dir = super.dir
   if plugin.dir then
-    plugin.dir = Util.norm(plugin.dir)
+    plugin.dir = Util.abspath(plugin.dir, Config.cwd)
   elseif super.virtual then
     plugin.dir = Util.norm("/dev/null/" .. plugin.name)
   else
@@ -228,7 +228,7 @@ function M:_rebuild(name)
     end
     if plugin.dev == true then
       local dev_dir = type(Config.options.dev.path) == "string" and Config.options.dev.path .. "/" .. plugin.name
-        or Util.norm(Config.options.dev.path(plugin))
+        or Util.abspath(Config.options.dev.path(plugin), Config.cwd)
       if not Config.options.dev.fallback or vim.fn.isdirectory(dev_dir) == 1 then
         plugin.dir = dev_dir
       else
@@ -236,6 +236,12 @@ function M:_rebuild(name)
       end
     end
     plugin.dir = plugin.dir or Config.options.root .. "/" .. plugin.name
+  end
+
+  -- A declaration reserves its directory even if optional, disabled or
+  -- removed with a parent later. A dev fallback still belongs to Lazy.
+  if super.dir or plugin.dev == true and not super.virtual then
+    self.spec.local_dirs[plugin.dir] = true
   end
 
   -- dependencies

@@ -166,7 +166,7 @@ function M.build(task)
     "missing rockspec package name for " .. task.plugin.name .. "\nThis shouldn't happen, please report."
   )
 
-  local root = Config.options.rocks.root .. "/" .. task.plugin.name
+  local root, cleanup = require("lazy.manage.task.fs").rocks(task.plugin.name)
   local ok = task:spawn(luarocks, {
     args = {
       "--tree",
@@ -211,7 +211,7 @@ function M.build(task)
     env = env,
   })
   if not ok then
-    require("lazy.manage.task.fs").clean.run(task, { rocks_only = true })
+    cleanup()
   end
 end
 
