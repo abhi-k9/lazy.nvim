@@ -300,4 +300,17 @@ function M.exec(cmd, opts)
   return vim.split(proc.data, "\n"), proc:success() and 0 or (proc.code ~= 0 and proc.code or 1)
 end
 
+-- The executor will no longer drain suspended waiters during shutdown.
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  once = true,
+  callback = function()
+    for handle, proc in pairs(M.running) do
+      if not handle:is_closing() then
+        proc.cancelled = true
+        handle:kill("sigkill")
+      end
+    end
+  end,
+})
+
 return M

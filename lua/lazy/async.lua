@@ -105,12 +105,22 @@ function Async:wait()
     error("Cannot wait on self")
   end
 
+  -- The executor stops on exit. A waiter cannot make progress after that,
+  -- and completed tasks will never emit another done event.
+  if not self:running() or Util.exiting() then
+    return self
+  end
   local async = M.running()
   if async then
     self:wake()
   else
-    while self:running() do
-      vim.wait(10)
+    -- Check short commands promptly, then back off for long-running work.
+    local interval = 1
+    while self:running() and not Util.exiting() do
+      vim.wait(10, function()
+        return not self:running() or Util.exiting()
+      end, interval)
+      interval = 10
     end
   end
   return self
