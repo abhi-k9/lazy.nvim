@@ -62,4 +62,35 @@ end
 assert(seen[norm(dir)] == 1 and seen[norm(dir) .. "/after"] == 1 and not seen[norm(other)], vim.inspect(seen))
 assert(seen[norm(config_dir)] == 1 and seen[norm(config_dir) .. "/after"] == 1, vim.inspect(seen))
 assert(vim.treesitter.language.add("vim"))
-io.stdout:write("runtime paths verified")
+
+-- In Neovim 0.13 :helptags can expand an environment variable after Ex
+-- parsing. Run in a plain child because the test runner replaces assert().
+local docs = require("lazy.manage.task.plugin").docs
+local function tags(path)
+  docs.run({ plugin = { dir = path, _ = { is_local = true } }, log = function() end })
+end
+local variable = root .. "/$LAZY_TEST_DIR"
+local sibling = root .. "/sibling"
+write(variable .. "/doc/test.txt", "*test-literal-tag*")
+write(sibling .. "/doc/test.txt", "*wrong-tag*")
+write(sibling .. "/doc/tags", "preserve")
+write(variable .. "/init.lua", "vim.g.literal_source = 'right'")
+write(sibling .. "/init.lua", "vim.g.literal_source = 'wrong'")
+vim.env.LAZY_TEST_DIR = "sibling"
+require("lazy.core.loader").source(variable .. "/init.lua")
+local ok, err = pcall(tags, variable)
+assert(vim.fn.readfile(sibling .. "/doc/tags")[1] == "preserve", "helptags overwrote a sibling")
+assert(not ok and tostring(err):find("LAZY_TEST_DIR"), tostring(err))
+assert(vim.g.literal_source == "right", "sourced the expanded path")
+
+-- Only the README filename is a pattern. Its parent must stay literal.
+write(dir .. "/README.md", "# Right")
+write(other .. "/README.md", "# Wrong")
+vim.fn.mkdir(require("lazy.core.config").options.readme.root .. "/doc", "p")
+local index = require("lazy.help").index({ dir = norm(dir), name = "icons" })
+assert(index["icons-right"] and not index["icons-wrong"], vim.inspect(index))
+
+write(dir .. "/doc/test.txt", "*test-literal-tag*")
+tags(dir)
+assert(vim.fn.readfile(dir .. "/doc/tags")[1]:find("test-literal-tag", 1, true))
+io.write("runtime paths verified")

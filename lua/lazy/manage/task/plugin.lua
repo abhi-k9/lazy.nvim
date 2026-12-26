@@ -117,7 +117,7 @@ M.docs = {
           return
         end
       end
-      self:log(vim.api.nvim_cmd({ cmd = "helptags", args = { docs } }, { output = true }))
+      self:log(Util.file_cmd("helptags", docs))
     end
   end,
 }

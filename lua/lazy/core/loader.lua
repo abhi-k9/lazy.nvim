@@ -517,9 +517,7 @@ end
 function M.source(path)
   Util.track({ runtime = path })
   Util.try(function()
-    -- This is one file found on disk. Ex must not expand %, # or wildcards,
-    -- or interpret a pipe in a Unix filename as another command.
-    vim.api.nvim_cmd({ cmd = "source", args = { path }, magic = { file = false, bar = false } }, {})
+    Util.file_cmd("source", path)
   end, "Failed to source `" .. path .. "`")
   Util.track()
 end
