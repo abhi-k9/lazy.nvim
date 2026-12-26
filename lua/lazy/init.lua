@@ -135,6 +135,48 @@ function M.bootstrap()
   vim.opt.rtp:prepend(lazypath)
 end
 
+-- A name always follows the current spec. A hook may instead pass the exact
+-- plugin it was given, including while the spec is still being constructed.
+local function lookup(plugin)
+  if type(plugin) == "string" then
+    local config = package.loaded["lazy.core.config"]
+    return config and config.plugins[plugin] or nil
+  end
+  return plugin
+end
+
+---@param plugin string|LazyPlugin
+---@return {loaded:boolean, installed:boolean, has_errors:boolean}?
+function M.plugin_state(plugin)
+  plugin = lookup(plugin)
+  if not plugin or not plugin._ then
+    return
+  end
+  local errors = false
+  for _, task in ipairs(plugin._.tasks or {}) do
+    if task:has_errors() then
+      errors = true
+      break
+    end
+  end
+  return { loaded = not not plugin._.loaded, installed = not not plugin._.installed, has_errors = errors }
+end
+
+---@param plugin string|LazyPlugin
+---@param opts? {peek?:boolean}
+---@return table?
+function M.plugin_opts(plugin, opts)
+  plugin = lookup(plugin)
+  if not plugin then
+    return
+  end
+  if opts and opts.peek then
+    local cache = plugin._ and plugin._.cache
+    return cache and cache.opts and vim.deepcopy(cache.opts) or nil
+  end
+  return require("lazy.core.plugin").values(plugin, "opts", false)
+end
+
 ---@return LazyPlugin[]
 function M.plugins()
   return vim.tbl_values(require("lazy.core.config").plugins)

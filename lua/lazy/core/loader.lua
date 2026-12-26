@@ -81,7 +81,12 @@ function M.install_missing()
         end
       end
       Cache.reset()
-      require("lazy.manage").install({ wait = true, lockfile = true, clear = false })
+      require("lazy.manage").install({
+        wait = true,
+        lockfile = true,
+        clear = false,
+        write_lockfile = Config.options.install.write_lockfile,
+      })
       -- remove any installed plugins from indexed, so cache will index again
       for _, p in pairs(Config.plugins) do
         if p._.installed then

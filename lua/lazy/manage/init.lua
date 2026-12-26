@@ -12,6 +12,7 @@ local M = {}
 ---@field plugins? (LazyPlugin|string)[]
 ---@field concurrency? number
 ---@field lockfile? boolean
+---@field write_lockfile? boolean
 
 ---@param ropts RunnerOpts
 ---@param opts? ManagerOpts
@@ -19,6 +20,10 @@ function M.run(ropts, opts)
   opts = opts or {}
 
   local mode = opts.mode
+  if mode == "install" or mode == "update" or mode == "restore" or mode == "clean" then
+    -- One fresh snapshot per operation, including a restore after a pull.
+    require("lazy.manage.lock").load(true)
+  end
   local event = mode and ("Lazy" .. mode:sub(1, 1):upper() .. mode:sub(2))
 
   if event then
@@ -98,8 +103,10 @@ function M.install(opts)
     plugins = function(plugin)
       return not (plugin._.installed and not plugin._.build)
     end,
-  }, opts):wait(function()
-    require("lazy.manage.lock").update()
+  }, opts):wait(function(runner)
+    if opts.write_lockfile ~= false and not runner:has_errors() then
+      require("lazy.manage.lock").update()
+    end
     require("lazy.help").update()
   end)
 end
@@ -131,8 +138,10 @@ function M.update(opts)
     plugins = function(plugin)
       return plugin.url and plugin._.installed
     end,
-  }, opts):wait(function()
-    require("lazy.manage.lock").update()
+  }, opts):wait(function(runner)
+    if opts.write_lockfile ~= false and not runner:has_errors() then
+      require("lazy.manage.lock").update()
+    end
     require("lazy.help").update()
   end)
 end
@@ -223,8 +232,10 @@ function M.clean(opts)
   return M.run({
     pipeline = { "fs.clean" },
     plugins = Config.to_clean,
-  }, opts):wait(function()
-    require("lazy.manage.lock").update()
+  }, opts):wait(function(runner)
+    if opts.write_lockfile ~= false and not runner:has_errors() then
+      require("lazy.manage.lock").update()
+    end
   end)
 end
 

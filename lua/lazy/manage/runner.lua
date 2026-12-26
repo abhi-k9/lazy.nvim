@@ -189,16 +189,22 @@ end
 
 -- Execute the callback async when done.
 -- When no callback is specified, this will wait sync
----@param cb? fun()
+---@param cb? fun(runner:Runner)
 function Runner:wait(cb)
   if not self:is_running() then
     if cb then
-      cb()
+      cb(self)
     end
     return self
   end
   if cb then
-    self._running:on("done", cb)
+    self._running:on("done", function()
+      local ok, err = pcall(cb, self)
+      if not ok then
+        self._failed = true
+        require("lazy.util").error(tostring(err))
+      end
+    end)
   else
     self._running:wait()
   end
