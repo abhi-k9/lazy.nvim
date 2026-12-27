@@ -94,6 +94,22 @@ of an upstream replacement.
 | a992f05 | Related #2191, upstream resets tracked doc/tags and permits ignored collisions | edits_spec must keep a shipped index, local help edits, staged changes and ignored files across a conflicting checkout. |
 | 3806042, 570e3a9, fde976b | Literal runtime directories, script names and help output | runtime_paths_spec must load the intended module and scripts after reload, preserve globs and future directories, keep the bundled parser, index the correct README and leave a matching sibling's tags alone. |
 | 47a76eb | [#2030](https://github.com/folke/lazy.nvim/pull/2030) by arjunmahishi identifies in-root development checkouts | cleanup_spec must preserve the worktree, index and untracked files through clean, sync and failed operations while removing an unused checkout. |
+| ed84837 | [#2080](https://github.com/folke/lazy.nvim/pull/2080) by dnnr identifies the skipped log task | [pinned_spec](tests/manage/pinned_spec.lua) must separate incoming pinned history from actionable updates across manual, cached and automatic checks. Keep HEAD and lock bytes unchanged on success, failure and superseded checks. |
+
+## Checking a pinned revision
+
+See [the checker options and state fields](doc/lazy-fork.txt). Keep the
+reporting comparison in `Git.check_target` separate from `Git.get_target`,
+which drives checkout. The check step owns a plugin's result from before
+fetch until the runner finishes. Clearing it invalidates delayed log output.
+Cached checks can yield during tag and history lookups, so they also verify
+ownership before publishing. A failed fetch must leave the prior advisory
+cleared even when a tracking ref remains on disk.
+
+Run `nvim -l tests/ci.lua tests/manage/pinned_spec.lua` against an upstream
+candidate. The [fixture](tests/fixtures/pinned.lua) uses local Git transport,
+moves a remote out of reach and verifies both reporting channels. Recheck
+the Outdated section before the generic log filters when changing the UI.
 
 ## Recovery and limitations
 
