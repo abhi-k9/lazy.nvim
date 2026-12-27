@@ -54,7 +54,7 @@ local M = {}
 M.log = {
   ---@param opts {updated?:boolean, check?: boolean}
   skip = function(plugin, opts)
-    if opts.check and plugin.pin then
+    if opts.check and plugin.pin and (plugin._.is_local or not Config.options.checker.check_pinned) then
       return true
     end
     if
@@ -68,7 +68,6 @@ M.log = {
   ---@async
   ---@param opts {args?: string[], updated?:boolean, check?:boolean}
   run = function(self, opts)
-    -- self:spawn({ "sleep", "5" })
     local args = {
       "log",
       "--pretty=format:%h %s (%cr)",
@@ -79,7 +78,7 @@ M.log = {
       "--no-show-signature",
     }
 
-    local info, target
+    local info, target, advisory
 
     if opts.updated then
       local updated = self.plugin._.updated
@@ -88,27 +87,15 @@ M.log = {
       end
       table.insert(args, updated.from .. ".." .. (updated.to or "HEAD"))
     elseif opts.check then
+      if self.plugin._.check ~= opts then
+        return
+      end
       info = assert(Git.info(self.plugin.dir))
-      target = assert(Git.get_target(self.plugin))
-      if not target.commit then
-        for k, v in pairs(target) do
-          error(k .. " '" .. v .. "' not found")
-        end
-        error("no target commit found")
+      target, advisory = Git.check_target(self.plugin, info)
+      if not target or Git.eq(info, target) then
+        return
       end
-      assert(target.commit, self.plugin.name .. " " .. target.branch)
-      if not self.plugin._.is_local then
-        if Git.eq(info, target) then
-          if Config.options.checker.check_pinned then
-            local last_commit = Git.get_commit(self.plugin.dir, target.branch, true)
-            if not Git.eq(info, { commit = last_commit }) then
-              self.plugin._.outdated = true
-            end
-          end
-        else
-          self.plugin._.updates = { from = info, to = target }
-        end
-      end
+      assert(target.commit, "Cannot resolve Git target for " .. self.plugin.name)
       table.insert(args, info.commit .. ".." .. target.commit)
     else
       vim.list_extend(args, opts.args or Config.options.git.log)
@@ -117,15 +104,25 @@ M.log = {
     self:spawn("git", {
       args = args,
       cwd = self.plugin.dir,
+      env = opts.check and { GIT_NO_LAZY_FETCH = "1" } or nil,
+      on_exit = function(ok, output)
+        local state = self.plugin._
+        if not ok or not opts.check or state.check ~= opts then
+          return
+        end
+        -- Process output is available here even when headless streaming
+        -- bypasses the task log. An ahead-only HEAD has no incoming history.
+        local incoming = vim.trim(output) ~= ""
+        if advisory then
+          if incoming and Config.options.checker.check_pinned then
+            state.outdated = true
+            self:log("New upstream commits (pinned, review only)", vim.log.levels.INFO)
+          end
+        elseif not state.is_local or incoming then
+          state.updates = { from = info, to = target }
+        end
+      end,
     })
-
-    -- for local plugins, mark as needing updates only if local is
-    -- behind upstream, i.e. if git log gave no output
-    if opts.check and self.plugin._.is_local then
-      if not vim.tbl_isempty(self:get_log()) then
-        self.plugin._.updates = { from = info, to = target }
-      end
-    end
   end,
 }
 

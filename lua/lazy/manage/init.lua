@@ -16,7 +16,8 @@ local M = {}
 
 ---@param ropts RunnerOpts
 ---@param opts? ManagerOpts
-function M.run(ropts, opts)
+---@param check? table The check step shared by this runner's Git tasks.
+function M.run(ropts, opts, check)
   opts = opts or {}
 
   local mode = opts.mode
@@ -52,6 +53,15 @@ function M.run(ropts, opts)
 
   ---@type Runner
   local runner = Runner.new(ropts)
+  if check then
+    -- Claim results before fetch, even for background checks with clear=false.
+    -- A later check or clear supersedes this run while its processes drain.
+    for _, plugin in pairs(runner._plugins) do
+      plugin._.check = check
+      plugin._.updates, plugin._.outdated = nil, nil
+    end
+    require("lazy.manage.checker").report(false)
+  end
   runner:start()
 
   vim.api.nvim_exec_autocmds("User", { pattern = "LazyRender", modeline = false })
@@ -60,7 +70,18 @@ function M.run(ropts, opts)
   runner:wait(function()
     vim.api.nvim_exec_autocmds("User", { pattern = "LazyRender", modeline = false })
     Plugin.update_state()
-    require("lazy.manage.checker").fast_check({ report = false })
+    local checker = require("lazy.manage.checker")
+    if check then
+      -- Recomputing from cached refs here would resurrect failed fetches.
+      for _, plugin in pairs(runner._plugins) do
+        if plugin._.check == check then
+          plugin._.check = nil
+        end
+      end
+      checker.report(false)
+    else
+      checker.fast_check({ report = false })
+    end
     if event then
       vim.api.nvim_exec_autocmds("User", { pattern = event, modeline = false })
     end
@@ -155,7 +176,7 @@ end
 ---@param opts? ManagerOpts
 function M.check(opts)
   opts = M.opts(opts, { mode = "check" })
-  opts = opts or {}
+  local check = { "git.log", check = true }
   return M.run({
     pipeline = {
       "plugin.exists",
@@ -163,26 +184,27 @@ function M.check(opts)
       "git.fetch",
       "git.status",
       "wait",
-      { "git.log", check = true },
+      check,
     },
     plugins = function(plugin)
       return plugin.url and plugin._.installed
     end,
-  }, opts)
+  }, opts, check)
 end
 
 ---@param opts? ManagerOpts | {check?:boolean}
 function M.log(opts)
   opts = M.opts(opts, { mode = "log" })
+  local log = { "git.log", check = opts.check }
   return M.run({
     pipeline = {
       { "git.origin", check = true },
-      { "git.log", check = opts.check },
+      log,
     },
     plugins = function(plugin)
       return plugin.url and plugin._.installed
     end,
-  }, opts)
+  }, opts, log.check and log or nil)
 end
 
 ---@param opts? ManagerOpts
@@ -254,6 +276,8 @@ end
 ---@param plugins? LazyPlugin[]
 function M.clear(plugins)
   for _, plugin in pairs(plugins or Config.plugins) do
+    plugin._.check = nil
+    plugin._.outdated = nil
     plugin._.updates = nil
     plugin._.updated = nil
     plugin._.cloned = nil
@@ -266,6 +290,7 @@ function M.clear(plugins)
       end, plugin._.tasks)
     end
   end
+  require("lazy.manage.checker").report(false)
   vim.api.nvim_exec_autocmds("User", { pattern = "LazyRender", modeline = false })
 end
 

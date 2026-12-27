@@ -148,7 +148,7 @@ local function lookup(plugin)
 end
 
 ---@param plugin string|LazyPlugin
----@return {loaded:boolean, installed:boolean, has_errors:boolean}?
+---@return {loaded:boolean, installed:boolean, has_errors:boolean, has_updates:boolean, outdated:boolean}?
 function M.plugin_state(plugin)
   plugin = lookup(plugin)
   if not plugin or not plugin._ then
@@ -161,7 +161,13 @@ function M.plugin_state(plugin)
       break
     end
   end
-  return { loaded = not not plugin._.loaded, installed = not not plugin._.installed, has_errors = errors }
+  return {
+    loaded = not not plugin._.loaded,
+    installed = not not plugin._.installed,
+    has_errors = errors,
+    has_updates = plugin._.updates ~= nil,
+    outdated = plugin._.outdated == true,
+  }
 end
 
 ---@param plugin string|LazyPlugin

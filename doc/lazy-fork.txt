@@ -2,11 +2,33 @@
 
                                                            *lazy-plugin-state*
 require("lazy").plugin_state(name_or_plugin) returns a fresh table with
-loaded, installed and has_errors booleans, or nil for an unknown name.
+loaded, installed, has_errors, has_updates and outdated booleans, or nil
+for an unknown name. See |lazy-check-pinned| for the update fields.
 A name reads the current spec. Pass the plugin object from a build hook to
 inspect that exact spec. Iterate require("lazy").plugins() for an inventory.
 These are manager observations. Verify Git revisions and build artifacts
 separately before shipping an offline copy. A lookup never starts an install.
+
+                                                          *lazy-check-pinned*
+Set checker = { check_pinned = true } to report incoming commits for
+pin = true and satisfied commit or tag specs. The default is false.
+:Lazy check fetches refs. The startup check uses cached refs first.
+Neither check changes HEAD or writes lazy-lock.json. For a headless check >lua
+    local lazy = require("lazy")
+    local run = lazy.check({ wait = true, show = false })
+    assert(not run:has_errors())
+    local state = assert(lazy.plugin_state("example"))
+    print(state.has_updates, state.outdated)
+<
+has_updates means the configured target differs and Lazy can update it.
+Only these plugins count toward lazy.status.updates(). An explicit commit
+or tag without pin = true remains an installable target until reached.
+
+outdated means review only. Look under Outdated for incoming history on
+the selected origin branch, or the latest matching release for a pinned
+version range. Review your spec before changing a pin. Missing tracking
+refs provide no evidence of incoming commits. Cached refs reflect the last
+fetch and can be stale offline. Use the runner to check for fetch errors.
 
                                                             *lazy-plugin-opts*
 require("lazy").plugin_opts(name_or_plugin) uses the same resolver as setup.
