@@ -413,6 +413,8 @@ function M:diagnostics(plugin)
       message = "needs build",
       severity = vim.diagnostic.severity.WARN,
     })
+  elseif plugin._.outdated then
+    self:diagnostic({ message = "new upstream commits (pinned, review only)" })
   elseif plugin._.updated then
     if plugin._.updated.from == plugin._.updated.to then
       self:diagnostic({

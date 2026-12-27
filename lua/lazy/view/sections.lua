@@ -39,6 +39,13 @@ return {
     end,
     title = "Build",
   },
+  -- The incoming log also matches Log and possibly Breaking Changes.
+  {
+    filter = function(plugin)
+      return plugin._.outdated
+    end,
+    title = "Outdated",
+  },
   {
     filter = function(plugin)
       return has_task(plugin, function(task)
@@ -92,12 +99,6 @@ return {
       return not plugin._.installed and plugin._.kind ~= "disabled"
     end,
     title = "Not Installed",
-  },
-  {
-    filter = function(plugin)
-      return plugin._.outdated
-    end,
-    title = "Outdated",
   },
   {
     filter = function(plugin)

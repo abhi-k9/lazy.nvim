@@ -133,6 +133,10 @@ function M.get_commit(repo, branch, origin)
   end
 end
 
+local function version_spec(plugin)
+  return (plugin.version == nil and plugin.branch == nil) and Config.options.defaults.version or plugin.version
+end
+
 ---@param plugin LazyPlugin
 ---@return GitInfo?
 function M.get_target(plugin)
@@ -158,7 +162,7 @@ function M.get_target(plugin)
     }
   end
 
-  local version = (plugin.version == nil and plugin.branch == nil) and Config.options.defaults.version or plugin.version
+  local version = version_spec(plugin)
   if version then
     local last = Semver.last(M.get_versions(plugin.dir, version))
     if last then
@@ -171,6 +175,40 @@ function M.get_target(plugin)
     end
   end
   return { branch = branch, commit = M.get_commit(plugin.dir, branch, true) }
+end
+
+-- Keep the checkout resolver independent of reporting. A fixed commit/tag
+-- can still be installed if the checkout differs. pin=true freezes HEAD.
+-- Only the advisory comparison looks past a satisfied fixed ref.
+---@param plugin LazyPlugin
+---@param info GitInfo
+---@return GitInfo? target, boolean? advisory
+function M.check_target(plugin, info)
+  local enabled = Config.options.checker.check_pinned
+  if plugin.pin then
+    if not enabled or plugin._.is_local then
+      return
+    end
+    -- A version constraint limits the releases we may report, too.
+    if not (plugin.commit or plugin.tag) and version_spec(plugin) then
+      local target = M.get_target(plugin)
+      return target and target.version and target or nil, true
+    end
+  else
+    local target = M.get_target(plugin)
+    local fixed = (plugin.commit or plugin.tag) and target and M.eq(info, target)
+    if plugin._.is_local or not enabled or not fixed then
+      return target, false
+    end
+  end
+
+  -- A detached checkout can lack origin/HEAD. A local branch of the same
+  -- name is not evidence of a newer upstream revision.
+  local branch = M.get_branch(plugin)
+  local commit = branch and M.ref(plugin.dir, "remotes/origin", branch)
+  if commit then
+    return { branch = branch, commit = commit }, true
+  end
 end
 
 function M.ref(repo, ...)
@@ -261,7 +299,10 @@ function M.get_config(repo)
 end
 
 function M.count(repo, commit1, commit2)
-  local lines = Process.exec({ "git", "rev-list", "--count", commit1 .. ".." .. commit2 }, { cwd = repo })
+  local lines = Process.exec({ "git", "rev-list", "--count", commit1 .. ".." .. commit2 }, {
+    cwd = repo,
+    env = { GIT_NO_LAZY_FETCH = "1" },
+  })
   return tonumber(lines[1] or "0") or 0
 end
 

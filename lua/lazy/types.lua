@@ -16,7 +16,8 @@
 ---@field is_local? boolean
 ---@field kind? LazyPluginKind
 ---@field loaded? {[string]:string}|{time:number}
----@field outdated? boolean
+---@field check? table Active update check owner
+---@field outdated? boolean Incoming history blocked by a pin
 ---@field rtp_loaded? boolean
 ---@field tasks? LazyTask[]
 ---@field updated? {from:string, to:string}

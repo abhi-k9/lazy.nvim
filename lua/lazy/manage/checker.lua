@@ -31,18 +31,47 @@ function M.schedule()
   return next_check
 end
 
+-- Only the opt-in advisory case needs to walk local history. Different
+-- hashes alone could mean HEAD is ahead of the remote.
+local function cached_result(plugin)
+  if
+    not plugin._.installed
+    or Plugin.has_errors(plugin)
+    or (plugin.pin and not Config.options.checker.check_pinned)
+  then
+    return
+  end
+  local info = Git.info(plugin.dir)
+  if not (info and info.commit) then
+    return
+  end
+  local target, advisory = Git.check_target(plugin, info)
+  if not target or not target.commit or Git.eq(info, target) then
+    return
+  end
+  if not advisory then
+    return { from = info, to = target }
+  end
+  if Git.count(plugin.dir, info.commit, target.commit) > 0 then
+    return nil, true
+  end
+end
+
 ---@param opts? {report:boolean} report defaults to true
 function M.fast_check(opts)
   opts = opts or {}
   for _, plugin in pairs(Config.plugins) do
-    -- don't check local plugins here, since we mark them as needing updates
-    -- only if local is behind upstream (if the git log task gives no output)
-    if plugin._.installed and not (plugin.pin or plugin._.is_local) then
-      plugin._.updates = nil
-      local info = Git.info(plugin.dir)
-      local ok, target = pcall(Git.get_target, plugin)
-      if ok and info and target and not Git.eq(info, target) then
-        plugin._.updates = { from = info, to = target }
+    local state = plugin._
+    -- Never replace a running fetch/log with cached refs. Even a local
+    -- lookup can yield to a newer check while resolving tags or history.
+    if not state.check and not state.is_local then
+      local owner = {}
+      state.check = owner
+      local ok, updates, outdated = pcall(cached_result, plugin)
+      if state.check == owner then
+        state.check = nil
+        state.updates = ok and updates or nil
+        state.outdated = ok and outdated or nil
       end
     end
   end
@@ -69,7 +98,7 @@ function M.check()
       show = false,
       concurrency = Config.options.checker.concurrency,
     }):wait(function()
-      M.report()
+      M.report(true)
       M.schedule()
     end)
   end
@@ -78,17 +107,20 @@ end
 ---@param notify? boolean
 function M.report(notify)
   local lines = {}
+  local announce = notify and Config.options.checker.notify and not Config.headless()
   M.updated = {}
   for _, plugin in pairs(Config.plugins) do
+    -- Statusline counts remain actionable. A pinned result is informational.
     if plugin._.updates then
       table.insert(M.updated, plugin.name)
-      if not vim.tbl_contains(M.reported, plugin.name) then
-        table.insert(lines, "- **" .. plugin.name .. "**")
-        table.insert(M.reported, plugin.name)
-      end
+    end
+    if announce and (plugin._.updates or plugin._.outdated) and not vim.tbl_contains(M.reported, plugin.name) then
+      local suffix = plugin._.outdated and " (pinned, review only)" or ""
+      table.insert(lines, "- **" .. plugin.name .. "**" .. suffix)
+      table.insert(M.reported, plugin.name)
     end
   end
-  if #lines > 0 and notify and Config.options.checker.notify and not Config.headless() then
+  if #lines > 0 then
     table.insert(lines, 1, "# Plugin Updates")
     Util.info(lines)
   end
