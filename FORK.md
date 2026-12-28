@@ -6,7 +6,7 @@ installation and recovery across Linux, macOS and Windows. The starting
 point is upstream v11.17.6, bd97f99410c0297f142a22fed82620876ac78a49.
 Keep the Apache 2.0 license, namespace, specifications, commands, directory
 layout and lock schema. Keep upstream compatibility where possible.
-The native test target is Neovim 0.13 with a Linux nightly check.
+CI runs Neovim 0.13 on all three platforms and checks 0.12.7 and nightly on Linux.
 
 ## Contributing
 
@@ -59,6 +59,21 @@ children cannot read personal settings. Recheck formatting with
    Preserve modified checkouts, use the last verified manager revision and
    restart before restoring plugins. Revert faulty commits through review.
    Return to upstream when all material differences pass these same checks.
+
+### Checking generated files
+
+Compare the version in `.github/.release-please-manifest.json` with
+`M.version` in `lua/lazy/core/config.lua` and the upstream changelog.
+The release number belongs to upstream. Track this fork by its main SHA.
+
+[The rockspec generator](lua/lazy/build.lua) reads
+`build/manifest.lua` from the [Lua 5.1 index](https://luarocks.org/manifest-5.1).
+The root `manifest` is a historical snapshot. To check the shipped
+[community list](lua/lazy/community/_generated.lua), look up each name
+and version in the index and compare the corresponding rockspec's
+`source.url`. GitHub sources become `owner/repo`. Other URLs remain
+intact. Check the data without running downloaded Lua. A fresh build can
+select newer versions. Review any such refresh separately.
 
 ## Upstream baseline
 
