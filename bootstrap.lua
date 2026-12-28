@@ -71,7 +71,10 @@ function M.setup()
   else
     lazypath = vim.fn.escape(lazypath, ",[*?{$")
   end
-  vim.opt.rtp:prepend(lazypath)
+  -- Neovim 0.12 splits escaped commas in the existing option on :prepend().
+  local entries = vim.fn.split(vim.go.rtp, [[\\\@<!,]], true)
+  table.insert(entries, 1, lazypath)
+  vim.opt.rtp = entries
 end
 M.setup()
 

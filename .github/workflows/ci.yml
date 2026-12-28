@@ -17,6 +17,8 @@ jobs:
         version: [v0.13.0]
         include:
           - os: ubuntu-latest
+            version: v0.12.7
+          - os: ubuntu-latest
             version: nightly
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10

@@ -32,7 +32,13 @@ write(dir .. "/after/plugin/end.vim", "let g:finished = 1")
 -- An explicit LAZY_PATH avoids cloning and must work without a setup reset.
 vim.env.LAZY_STDPATH = nil
 vim.env.LAZY_PATH = dir
+-- Both existing entries share their first component through the comma.
+-- Prepending the manager must keep the whole second path.
+local prefix = root .. "/existing\\, config"
+local existing = prefix .. "," .. prefix .. "/after"
+vim.go.rtp = vim.go.rtp .. "," .. existing
 dofile("bootstrap.lua")
+assert(vim.go.rtp:find(existing, 1, true), "bootstrap split an existing option entry")
 assert(require("literal") == "right", "bootstrap resolved the wrong module")
 package.loaded.literal = nil
 
