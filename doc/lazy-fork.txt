@@ -47,9 +47,11 @@ returned runner after waiting, e.g. >lua
     local run = require("lazy").restore({ wait = true, show = false })
     assert(not run:is_running() and not run:has_errors())
 <
-A write stages a sibling .lock file at the real target. After interruption,
-close all writers, inspect and preserve both files, move the stale sibling
-aside, verify the JSON and restart before retrying. Do not remove a live lock.
+A write stages a sibling .lock file at the real target. If another writer
+replaces that sibling, Lazy aborts and leaves the new file in place.
+After interruption, close all writers and preserve both files. Inspect
+the JSON, move the stale sibling aside and restart before retrying.
+Do not remove a live lock.
 A concurrent external editor that ignores the lock can still race the final
 rename. Atomic replacement preserves mode bits but may change inode metadata.
 

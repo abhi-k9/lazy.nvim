@@ -72,6 +72,29 @@ describe("lockfile transactions", function()
     assert.is_nil(uv.fs_stat(path .. ".lock"))
   end)
 
+  for _, fail in ipairs({ false, true }) do
+    it("leaves a replaced transaction file alone on " .. (fail and "failure" or "publish"), function()
+      local tmp = path .. ".lock"
+      local close = uv.fs_close
+      uv.fs_close = function(fd)
+        local ok, err = close(fd)
+        uv.fs_close = close
+        assert(uv.fs_rename(tmp, tmp .. ".moved"))
+        vim.fn.writefile({ "other writer" }, tmp)
+        if fail then
+          return nil, "injected close failure"
+        end
+        return ok, err
+      end
+      local ok = pcall(Lock.update)
+      uv.fs_close = close
+      assert.is_false(ok)
+      assert.equal(first, contents())
+      assert.equal("other writer", vim.fn.readfile(tmp)[1])
+      assert.is_nil(Lock.get({ name = "fixture" }))
+    end)
+  end
+
   it("keeps symlinks and permissions on replacement", function()
     if require("lazy.util").is_win then
       return

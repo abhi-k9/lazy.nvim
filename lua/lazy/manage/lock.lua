@@ -88,7 +88,20 @@ local function replace(path, data)
   -- a visible sibling for inspection. Never remove another writer's file.
   local tmp = path .. ".lock"
   local fd = assert(uv.fs_open(tmp, "wx", 420))
+  -- A stale-lock recovery can move this file and let another editor
+  -- acquire its name while our descriptor is still open.
+  local original = uv.fs_fstat(fd)
+  local function owns_temp()
+    local now = uv.fs_lstat(tmp)
+    return original
+      and now
+      and now.type == "file"
+      and now.dev == original.dev
+      and now.ino == original.ino
+      and vim.deep_equal(now.birthtime, original.birthtime)
+  end
   local ok, err = pcall(function()
+    assert(original, "Cannot identify lockfile transaction: " .. tmp)
     local current, stat = read(path)
     assert(current == snapshot and target() == path, "Lockfile changed on disk: " .. path)
     if stat then
@@ -102,13 +115,16 @@ local function replace(path, data)
     fd = nil
     assert(uv.fs_close(closing))
     assert(target() == path and read(path) == current, "Lockfile changed during write: " .. path)
+    assert(owns_temp(), "Lockfile transaction replaced: " .. tmp)
     assert(uv.fs_rename(tmp, path))
   end)
   if fd then
     uv.fs_close(fd)
   end
   if not ok then
-    uv.fs_unlink(tmp)
+    if owns_temp() then
+      uv.fs_unlink(tmp)
+    end
     error(err, 0)
   end
 end

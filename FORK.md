@@ -166,6 +166,16 @@ work outside managed roots when a declaration might be absent. Editors
 running older versions cannot honor guards. Path-based libuv operations
 assume trusted roots and no external writer tampering with private trees.
 
+### Recovering a lock transaction
+
+If Lazy reports a replaced transaction, stop all editors using that lock.
+Compare the JSON at the configured path (or its symlink target) with the
+sibling ending in `.lock`. Preserve both before moving a stale sibling
+aside. Restart so the next operation reads the current pins. The
+[transaction tests](tests/manage/lock_spec.lua) exchange the sibling
+after close and verify that neither publication nor error cleanup takes
+ownership of the replacement. External tools must still respect the lock.
+
 ### Installation and recovery
 
 Install from `https://github.com/abhi-k9/lazy.nvim.git` with remote
