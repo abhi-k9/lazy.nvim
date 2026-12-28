@@ -5,21 +5,28 @@ local Util = require("lazy.util")
 local M = {}
 
 ---@class LazyState
-local defaults = {
-  checker = {
-    last_check = 0,
-  },
-}
+---@field checker { last_check: number }
+local data
 
----@type LazyState
-local data = nil
+local function object(value)
+  if type(value) == "table" and not Util.is_list(value) then
+    return value
+  end
+  return {}
+end
 
 function M.read()
-  pcall(function()
-    ---@diagnostic disable-next-line: cast-local-type
-    data = vim.json.decode(Util.read_file(Config.options.state))
+  -- A missing or partially written cache must not retain the previous
+  -- profile's timestamp. Preserve unknown fields on valid JSON objects.
+  local ok, saved = pcall(function()
+    return vim.json.decode(Util.read_file(Config.options.state))
   end)
-  data = vim.tbl_deep_extend("force", {}, defaults, data or {})
+  data = object(ok and saved)
+  data.checker = object(data.checker)
+  local last = data.checker.last_check
+  if type(last) ~= "number" or last < 0 or last > os.time() or last % 1 ~= 0 then
+    data.checker.last_check = 0
+  end
 end
 
 function M.write()

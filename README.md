@@ -1,5 +1,8 @@
 > **Maintained fork** · [Installation and recovery](FORK.md#installation-and-recovery) · [Run a test](FORK.md#run-a-test) · [Public extensions](doc/lazy-fork.txt) · [Upstream review](FORK.md#monthly-review-and-release)
 >
+> If a scheduled check runs early after a crash or clock change, see
+> [checker state and pinned revisions](FORK.md#checking-a-pinned-revision).
+>
 > The project links and release badges below refer to upstream.
 
 <h4 align="center">

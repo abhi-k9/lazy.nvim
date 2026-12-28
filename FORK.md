@@ -106,6 +106,12 @@ Cached checks can yield during tag and history lookups, so they also verify
 ownership before publishing. A failed fetch must leave the prior advisory
 cleared even when a tracking ref remains on disk.
 
+The checker stores its last attempt in `state.json` under the Lazy state
+directory. Missing, malformed or future timestamps make the next check
+due. Reading this cache never rewrites the plugin lock. To reproduce
+recovery after an interrupted write, run
+`nvim -l tests/ci.lua tests/manage/state_spec.lua`.
+
 Run `nvim -l tests/ci.lua tests/manage/pinned_spec.lua` against an upstream
 candidate. The [fixture](tests/fixtures/pinned.lua) uses local Git transport,
 moves a remote out of reach and verifies both reporting channels. Recheck
