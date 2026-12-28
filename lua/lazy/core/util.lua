@@ -125,6 +125,20 @@ function M.file_cmd(cmd, path)
       end
     end
   end
+  if cmd == "helptags" and vim.fn.has("nvim-0.13") == 0 and path:find("[%[*?{]") then
+    -- Older :helptags interpolates the directory into a recursive glob.
+    -- Keep the parent's cwd intact and pass the literal path only to libuv.
+    assert(vim.system, "Generating tags in a glob-like directory requires Neovim 0.10 or newer")
+    local result = vim
+      .system({ vim.v.progpath, "-u", "NONE", "-i", "NONE", "-l", "-" }, {
+        cwd = path,
+        stdin = 'vim.cmd.helptags(".")',
+        text = true,
+      })
+      :wait(30000)
+    assert(result.code == 0 and result.signal == 0, "Failed to index " .. path .. ": " .. (result.stderr or ""))
+    return result.stdout
+  end
   return vim.api.nvim_cmd(
     { cmd = cmd, args = { path }, magic = { file = false, bar = false } },
     { output = cmd == "helptags" }

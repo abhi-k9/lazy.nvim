@@ -112,7 +112,14 @@ vim.fn.mkdir(require("lazy.core.config").options.readme.root .. "/doc", "p")
 local index = require("lazy.help").index({ dir = norm(dir), name = "icons" })
 assert(index["icons-right"] and not index["icons-wrong"], vim.inspect(index))
 
+-- Older :helptags versions glob the directory while scanning for files.
+-- Keep a matching sibling with its own help text and a protected index.
+write(other .. "/doc/test.txt", "*wrong-glob-tag*")
+write(other .. "/doc/tags", "keep sibling")
 write(dir .. "/doc/test.txt", "*test-literal-tag*")
+local cwd = vim.uv.cwd()
 tags(dir)
+assert(vim.uv.cwd() == cwd)
+assert(vim.fn.readfile(other .. "/doc/tags")[1] == "keep sibling")
 assert(vim.fn.readfile(dir .. "/doc/tags")[1]:find("test-literal-tag", 1, true))
 io.write("runtime paths verified")

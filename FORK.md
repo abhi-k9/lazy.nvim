@@ -133,6 +133,14 @@ the Outdated section before the generic log filters when changing the UI.
    Neovim caches the matches. Create a new parser destination before setup
    if it must work immediately, even before the next runtime path change.
 
+Neovim 0.12 splits escaped commas when appending through `vim.opt.rtp`.
+Setup writes the full list once, keeping the config's `after/` directory.
+Before 0.13, `:helptags` can also interpret the directory as a pattern.
+For these names only, Lazy runs `:helptags .` in a clean child editor
+with the help directory as its working directory (requires `vim.system`).
+Check for the intended tag and an untouched sibling index with
+`nvim -l tests/ci.lua tests/core/runtime_paths_spec.lua`.
+
 Neovim 0.13 can expand a path again in `:runtime`, named runtime searches,
 `:source` and `:helptags`. Use a plain directory or a stable link to the
 profile for complete editor support when its name contains glob syntax

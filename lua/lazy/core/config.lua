@@ -323,8 +323,11 @@ function M.setup(opts)
 
   M.me = debug.getinfo(1, "S").source:sub(2)
   M.me = Util.norm(vim.fn.fnamemodify(M.me, ":p:h:h:h:h"))
+  -- Edit encoded entries as a list. On Neovim 0.12, vim.opt.rtp:append()
+  -- splits escaped commas and can discard a shared prefix as a duplicate.
+  local rtp
   if M.options.performance.rtp.reset then
-    local rtp = {
+    rtp = {
       Util.rtp_entry(vim.fn.stdpath("config")),
       Util.rtp_entry(vim.fn.stdpath("data") .. "/site"),
       Util.rtp_entry(M.me),
@@ -335,14 +338,16 @@ function M.setup(opts)
     if library then
       table.insert(rtp, #rtp, Util.rtp_entry(library))
     end
-    ---@type vim.Option
-    vim.opt.rtp = rtp
+  else
+    rtp = Util.rtp_entries(vim.go.rtp)
   end
   for _, path in ipairs(M.options.performance.rtp.paths) do
     -- Keep intentional patterns such as /opt/* working for custom paths.
-    vim.opt.rtp:append(vim.uv.fs_stat(path) and Util.rtp_entry(path) or path)
+    table.insert(rtp, vim.uv.fs_stat(path) and Util.rtp_entry(path) or path)
   end
-  vim.opt.rtp:append(Util.rtp_entry(M.options.readme.root))
+  table.insert(rtp, Util.rtp_entry(M.options.readme.root))
+  ---@type vim.Option
+  vim.opt.rtp = rtp
 
   -- disable plugin loading since we do all of that ourselves
   vim.go.loadplugins = false
