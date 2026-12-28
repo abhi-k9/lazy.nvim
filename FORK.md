@@ -152,7 +152,8 @@ Neovim 0.12 splits escaped commas when appending through `vim.opt.rtp`.
 Setup writes the full list once, keeping the config's `after/` directory.
 Before 0.13, `:helptags` can also interpret the directory as a pattern.
 For these names only, Lazy runs `:helptags .` in a clean child editor
-with the help directory as its working directory (requires `vim.system`).
+with the help directory as its working directory. The same process
+manager handles timeouts and shutdown as for other install tasks.
 Check for the intended tag and an untouched sibling index with
 `nvim -l tests/ci.lua tests/core/runtime_paths_spec.lua`.
 

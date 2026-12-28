@@ -89,7 +89,9 @@ assert(seen[norm(config_dir)] == 1 and seen[norm(config_dir) .. "/after"] == 1, 
 local manager = require("lazy.core.config").me
 assert(order[norm(dir)] == order[manager] + 1, vim.inspect(order))
 assert(order[norm(dir) .. "/after"] < order[norm(config_dir) .. "/after"], vim.inspect(order))
-assert(vim.treesitter.language.add("vim"))
+-- Neovim 0.10 loads the language without returning a status.
+vim.treesitter.language.add("vim")
+assert(vim.treesitter.language.inspect("vim"))
 
 -- In Neovim 0.13 :helptags can expand an environment variable after Ex
 -- parsing. Run in a plain child because the test runner replaces assert().
@@ -128,4 +130,9 @@ tags(dir)
 assert(vim.uv.cwd() == cwd)
 assert(vim.fn.readfile(other .. "/doc/tags")[1] == "keep sibling")
 assert(vim.fn.readfile(dir .. "/doc/tags")[1]:find("test-literal-tag", 1, true))
+-- A failed child must also fail the install task.
+write(dir .. "/doc/duplicate.txt", "*test-literal-tag*")
+local indexed, failure = pcall(tags, dir)
+assert(not indexed and tostring(failure):find("E154"), tostring(failure))
+assert(vim.fn.readfile(other .. "/doc/tags")[1] == "keep sibling")
 io.write("runtime paths verified")
